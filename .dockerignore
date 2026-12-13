@@ -1,0 +1,15 @@
+# Keep the build context to what the image actually needs.
+.git
+.github
+data
+node_modules
+dist
+backups
+docs
+tests
+evals
+packaging
+scripts
+*.log
+*.zip
+*.bundle
