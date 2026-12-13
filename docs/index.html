@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QuarScope Harness — documentation</title>
+<meta name="description" content="Local-first AI agent harness for reverse engineering and coding. Documentation and links." />
+<style>
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --fg:#c9d1d9; --muted:#8b949e; --accent:#58a6ff; --border:#30363d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 56px 24px 72px; }
+  header { display:flex; gap:18px; align-items:center; margin-bottom: 8px; }
+  header svg { flex:none; }
+  h1 { margin:0; font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing:-0.02em; }
+  .tag { display:inline-block; margin-top:6px; padding:2px 9px; border:1px solid var(--border); border-radius:999px; color:var(--muted); font-size:.8rem; }
+  p.lead { color:var(--muted); max-width: 62ch; margin: 18px 0 30px; }
+  nav.actions { display:flex; flex-wrap:wrap; gap:10px; margin-bottom: 38px; }
+  nav.actions a { color:var(--bg); background:var(--accent); text-decoration:none; font-weight:600; padding:9px 15px; border-radius:8px; }
+  nav.actions a.ghost { color:var(--fg); background:transparent; border:1px solid var(--border); }
+  h2 { font-size:1.1rem; margin: 30px 0 12px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:12px; }
+  .card { display:block; padding:16px 18px; background:var(--panel); border:1px solid var(--border); border-radius:10px; text-decoration:none; color:var(--fg); }
+  .card:hover { border-color:var(--accent); }
+  .card strong { display:block; margin-bottom:3px; }
+  .card span { color:var(--muted); font-size:.9rem; }
+  footer { margin-top: 44px; padding-top: 18px; border-top:1px solid var(--border); color:var(--muted); font-size:.9rem; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg width="56" height="56" viewBox="0 0 512 512" role="img" aria-label="QuarScope icon">
+      <rect width="512" height="512" rx="96" fill="#161b22"/>
+      <circle cx="256" cy="256" r="174" fill="none" stroke="#58a6ff" stroke-width="28"/>
+      <path d="M256 174v-46M256 338v46M174 256h-46M338 256h46" stroke="#c9d1d9" stroke-width="17" stroke-linecap="round"/>
+      <path d="M353 353l62 62" stroke="#58a6ff" stroke-width="31" stroke-linecap="round"/>
+      <circle cx="256" cy="256" r="16" fill="#c9d1d9"/>
+    </svg>
+    <div>
+      <h1>QuarScope Harness</h1>
+      <span class="tag">Public beta</span>
+    </div>
+  </header>
+
+  <p class="lead">A local-first agent harness for reverse engineering and coding. It runs an
+  OpenAI-compatible model on your own machine, gives it file and tool access behind
+  explicit approvals, and keeps every artifact on disk. No telemetry, no accounts.</p>
+
+  <nav class="actions">
+    <a href="https://github.com/user6811992/quarscope-harness">GitHub</a>
+    <a class="ghost" href="https://github.com/user6811992/quarscope-harness/blob/main/README.md#quick-start-windows">Quick start</a>
+    <a class="ghost" href="https://github.com/user6811992/quarscope-harness/releases">Releases</a>
+  </nav>
+
+  <h2>Guides</h2>
+  <div class="grid">
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/UNIVERSAL_BACKEND.md">
+      <strong>Backend guide</strong><span>llama.cpp, vLLM, SGLang, LM Studio and more.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/TROUBLESHOOTING.md">
+      <strong>Troubleshooting</strong><span>Startup, model, port and tool failures.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/REMOTE_ACCESS.md">
+      <strong>Remote access</strong><span>Tokens and exposing the UI safely.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/HARNESS_DOCS.md">
+      <strong>Harness docs</strong><span>Runtime, tools, memory and pipeline.</span>
+    </a>
+  </div>
+
+  <h2>Project</h2>
+  <div class="grid">
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/SECURITY.md">
+      <strong>Security policy</strong><span>How to report a vulnerability privately.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/issues">
+      <strong>Issues</strong><span>Bugs, questions and feature requests.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/THIRD_PARTY_NOTICES.md">
+      <strong>Third-party notices</strong><span>Vendored UI components and licenses.</span>
+    </a>
+    <a class="card" href="https://github.com/user6811992/quarscope-harness/blob/main/LICENSE">
+      <strong>License</strong><span>MIT.</span>
+    </a>
+  </div>
+
+  <footer>QuarScope Harness is a local-first tool. Keep approvals on and use a sandbox
+  for untrusted projects. See the <a href="https://github.com/user6811992/quarscope-harness/blob/main/SECURITY.md">security policy</a>.</footer>
+</main>
+</body>
+</html>

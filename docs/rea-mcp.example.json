@@ -1,0 +1,20 @@
+{
+  "servers": [
+    {
+      "name": "rea",
+      "transport": "stdio",
+      "enabled": true,
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Users\\<you>\\AppData\\Roaming\\npm\\node_modules\\rea-agents\\scripts\\rea.mjs",
+        "mcp"
+      ],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "C:\\path\\to\\ghidra",
+        "JAVA_HOME": "C:\\Program Files\\Eclipse Adoptium\\jdk",
+        "REA_JADX_MCP_JAR": "C:\\path\\to\\jadx-headless-mcp.jar",
+        "REA_RIZIN_COMMAND": "C:\\path\\to\\rizin.exe"
+      }
+    }
+  ]
+}
