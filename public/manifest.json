@@ -1,0 +1,19 @@
+{
+  "name": "QuarScope Harness",
+  "short_name": "QuarScope",
+  "description": "Local-first reverse-engineering agent harness. Chat, code, tools, offline.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#16213e",
+  "orientation": "any",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "categories": ["productivity", "developer-tools"],
+  "shortcuts": [
+    { "name": "New Chat", "url": "/?new=1" },
+    { "name": "Settings", "url": "/?settings=1" }
+  ]
+}
