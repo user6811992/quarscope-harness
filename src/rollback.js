@@ -1,0 +1,95 @@
+// src/rollback.js
+// Action rollback: snapshot files before destructive tools, restore on demand.
+const fs = require('fs');
+const path = require('path');
+const { DATA_DIR } = require('./core/config');
+
+const MAX_TREE_FILES = 10000;
+const MAX_TREE_BYTES = 250 * 1024 * 1024;
+
+function dir() { return path.join(DATA_DIR, 'rollback'); }
+function treePath(id) { return path.join(dir(), id + '.d'); }
+function removeSnapshot(id) {
+  try { fs.unlinkSync(path.join(dir(), id + '.json')); } catch (e) {}
+  try { fs.rmSync(treePath(id), { recursive: true, force: true }); } catch (e) {}
+}
+function treeStats(full, stats) {
+  for (const e of fs.readdirSync(full, { withFileTypes: true })) {
+    if (e.isSymbolicLink()) continue;
+    const p = path.join(full, e.name);
+    if (e.isDirectory()) treeStats(p, stats);
+    else {
+      stats.files += 1;
+      try { stats.bytes += fs.statSync(p).size; } catch (err) {}
+    }
+    if (stats.files > MAX_TREE_FILES || stats.bytes > MAX_TREE_BYTES) {
+      throw new Error('directory too large to snapshot for undo (limit ' + MAX_TREE_FILES + ' files / ' + (MAX_TREE_BYTES / 1024 / 1024) + ' MB)');
+    }
+  }
+}
+function snapshotFile(filePath, projectRoot) {
+  const full = path.isAbsolute(filePath) ? filePath : path.join(projectRoot || process.cwd(), filePath);
+  const id = 'rb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const exists = fs.existsSync(full);
+  const rec = { id, path: full, at: new Date().toISOString(), existed: exists, kind: 'file', content: null };
+  if (exists) {
+    let st;
+    try { st = fs.lstatSync(full); } catch (e) { st = null; }
+    if (st && st.isDirectory()) {
+      const stats = { files: 0, bytes: 0 };
+      treeStats(full, stats);
+      rec.kind = 'dir';
+      rec.files = stats.files;
+      rec.bytes = stats.bytes;
+      const tree = treePath(id);
+      fs.mkdirSync(dir(), { recursive: true });
+      fs.cpSync(full, tree, { recursive: true, dereference: false, force: true });
+      rec.tree = tree;
+    } else {
+      try { rec.content = fs.readFileSync(full).toString('base64'); } catch (e) {}
+    }
+  }
+  fs.mkdirSync(dir(), { recursive: true });
+  fs.writeFileSync(path.join(dir(), id + '.json'), JSON.stringify(rec));
+  prune();
+  return id;
+}
+function get(id) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir(), id + '.json'), 'utf8')); } catch (e) { return null; }
+}
+function restore(id) {
+  const r = get(id);
+  if (!r) return { ok: false, error: 'no snapshot: ' + id };
+  try {
+    if (r.kind === 'dir') {
+      if (!r.tree || !fs.existsSync(r.tree)) return { ok: false, error: 'directory snapshot missing: ' + id };
+      if (fs.existsSync(r.path)) fs.rmSync(r.path, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(r.path), { recursive: true });
+      fs.cpSync(r.tree, r.path, { recursive: true, dereference: false, force: true });
+    } else if (r.existed) {
+      fs.writeFileSync(r.path, Buffer.from(r.content || '', 'base64'));
+    } else if (fs.existsSync(r.path)) {
+      if (fs.statSync(r.path).isDirectory()) fs.rmSync(r.path, { recursive: true, force: true });
+      else fs.unlinkSync(r.path);
+    }
+    // Consume the snapshot only after a successful restore: a second undo after
+    // new edits would clobber them, but a failed restore must stay retryable.
+    removeSnapshot(id);
+    return { ok: true, path: r.path, kind: r.kind || 'file' };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+}
+function list() {
+  try { return fs.readdirSync(dir()).filter((f) => f.endsWith('.json')).map((f) => { const r = get(f.slice(0, -5)); return r ? { id: r.id, path: r.path, at: r.at, existed: r.existed, kind: r.kind || 'file' } : null; }).filter(Boolean); } catch (e) { return []; }
+}
+function prune(keep) {
+  // Snapshots hold full file contents, so a long session must not grow forever.
+  keep = keep || 100;
+  try {
+    const files = fs.readdirSync(dir()).filter((f) => f.endsWith('.json'))
+      .map((f) => ({ f, t: fs.statSync(path.join(dir(), f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t);
+    for (const old of files.slice(keep)) removeSnapshot(old.f.slice(0, -5));
+  } catch (e) {}
+}
+
+module.exports = { snapshotFile, get, restore, list, prune };
