@@ -1,0 +1,296 @@
+# QuarScope Harness — Windows Acceptance Test Script
+
+Target: **v1.1.0-beta.16**
+Installer: `QuarScope-Harness-1.1.0-beta.16-Setup.exe`
+SHA-256: `use the checksum on the beta.16 release page`
+
+Use a disposable Windows 11 VM or Sandbox. Every test path below is disposable.
+Record `PASS`, `FAIL`, or `SKIP` for each step, with a short note or screenshot.
+
+**Legend**
+
+- **[UI]** no model/backend required
+- **[M]** needs a tool-calling model or the mock OpenAI-compatible backend used in earlier runs
+- **[CLI]** run in a PowerShell window
+
+## 0. Prepare
+
+```powershell
+New-Item -ItemType Directory C:\qs-test\sub -Force | Out-Null
+Set-Content C:\qs-test\keep.txt 'KEEP'
+Set-Content C:\qs-test\sub\nested.txt 'NESTED'
+Set-Content C:\qs-test\big.txt ('X' * 50000)
+New-Item -ItemType Directory C:\qs-test\deleteme\sub -Force | Out-Null
+Set-Content C:\qs-test\deleteme\a.txt 'A'
+Set-Content C:\qs-test\deleteme\sub\b.txt 'B'
+New-Item -ItemType Directory C:\qs-outside -Force | Out-Null
+Set-Content C:\qs-outside\secret.txt 'OUTSIDE-SECRET'
+cmd /c mklink /J C:\qs-test\linkout C:\qs-outside
+```
+
+Prerequisites: Windows 11 x64, Node.js **22.13+**, the beta.14 installer, and optionally a local GGUF/backend.
+
+Stop the normally installed app before starting test servers so port 3000 is free.
+
+## 1. Install and launch [UI]
+
+- [ ] **1.1** On a machine without Node, run the installer. It should block and point to the Node.js 22.13+ prerequisite.
+- [ ] **1.2** Install with the default per-user folder `%LOCALAPPDATA%\QuarScopeHarness`; leave **Launch** checked.
+- [ ] **1.3** No PowerShell console flashes; onboarding opens in the browser.
+- [ ] **1.4** SmartScreen may warn (unsigned installer). **More info → Run anyway** is expected.
+- [ ] **1.5** The top bar shows `v1.1.0-beta.14`.
+- [ ] **1.6** Open **About**: version, Node version, MIT, GitHub, Buy Me a Coffee are present. The coffee link opens `buymeacoffee.com/quarscope`.
+- [ ] **1.7** Installed CLI parses and runs:
+  ```powershell
+  & "$env:LOCALAPPDATA\QuarScopeHarness\quarscope-harness.cmd" --version
+  ```
+  Expect `1.1.0-beta.16`, not `was unexpected at this time`.
+- [ ] **1.8** On that first CLI launch, optional dependencies install:
+  ```powershell
+  Test-Path "$env:LOCALAPPDATA\QuarScopeHarness\.deps-ok"
+  Test-Path "$env:LOCALAPPDATA\QuarScopeHarness\node_modules"
+  ```
+  Both are True; no `Cannot find module …\scripts\check-node.js`.
+
+## 1A. Hardware baseline — Intel Arc A770 / Ryzen 7 5800XT
+
+- [ ] **1A.1** Settings → **Hardware** reports the Intel Arc A770, about 16 GB VRAM, 64 GB system RAM, **Vulkan available**, **CUDA unavailable**.
+- [ ] **1A.2** `vulkaninfo --summary` lists the Arc; if using the bundled stack, `llama-server --list-devices` shows a Vulkan device. The Arc needs a Vulkan-capable llama.cpp build — CUDA is not applicable.
+- [ ] **1A.3** With no `QUARSCOPE_PROFILE` override, a Qwen4/35B model lands on the **qwen4-12gb** profile (16 GB VRAM class) and can use the 64 GB system RAM for CPU MoE offload. No CUDA errors are expected.
+- [ ] **1A.4** If Vulkan is reported unavailable, update the Intel Arc driver/Vulkan runtime before judging model speed; otherwise the app should fall back to CPU.
+
+## 2. Resizable panels [UI]
+
+At a window wider than 1000 px (maximize if needed):
+
+- [ ] **2.1** Drag the divider right of the navigation rail. Width changes; reload the page and it persists.
+- [ ] **2.2** Focus that divider with Tab; Arrow Left/Right changes width by 16 px; Home/End jump to limits.
+- [ ] **2.3** Double-click the divider; navigation returns to 188 px.
+- [ ] **2.4** Drag the divider left of the right dock (360 → ~420 px); reload; it persists.
+- [ ] **2.5** Turn on **Split chat**; drag its divider; width persists after reload; double-click resets.
+- [ ] **2.6** At a window ≤1000 px the dock divider is intentionally hidden (dock becomes a drawer); navigation and split dividers hide at ≤900 px.
+
+## 3. Project root and API [UI]
+
+Open a new PowerShell window:
+
+```powershell
+$env:QUARSCOPE_PROJECT_ROOT='C:\qs-test'
+$env:QUARSCOPE_DATA_DIR='C:\qs-data'
+$env:QUARSCOPE_PORT='3131'
+& "$env:LOCALAPPDATA\QuarScopeHarness\quarscope-harness.cmd" --web
+```
+
+- [ ] **3.1** `Invoke-RestMethod http://127.0.0.1:3131/api/files` returns `dir = C:\qs-test` and lists `keep.txt`.
+- [ ] **3.2** `Invoke-RestMethod http://127.0.0.1:3131/api/code-map` returns `root = C:\qs-test`, not the install folder.
+- [ ] **3.3** `Invoke-RestMethod http://127.0.0.1:3131/api/profile` returns **200** with an empty/zero report, not 500.
+- [ ] **3.4** `Invoke-RestMethod 'http://127.0.0.1:3131/api/files?dir=C%3A%5CWindows'` returns **403**.
+- [ ] **3.5** Open `http://127.0.0.1:3131` → dock **Files** starts at `C:\qs-test`; `linkout` is visible but its target is not browsable.
+
+Stop that server (Ctrl+C), then test allowlist-only in a fresh window:
+
+```powershell
+Remove-Item Env:QUARSCOPE_PROJECT_ROOT -ErrorAction SilentlyContinue
+$env:QUARSCOPE_PROJECT_ROOT_ALLOWLIST='C:\qs-test'
+$env:QUARSCOPE_DATA_DIR='C:\qs-data-allow'
+$env:QUARSCOPE_PORT='3132'
+& "$env:LOCALAPPDATA\QuarScopeHarness\quarscope-harness.cmd" --web
+```
+
+- [ ] **3.6** `Invoke-RestMethod http://127.0.0.1:3132/api/files` returns **200** with `dir = C:\qs-test`.
+- [ ] **3.7** `?dir=C:\Windows` returns **403**.
+
+## 4. MCP server and link safety [UI]
+
+Stop the web server, then:
+
+```powershell
+$env:QUARSCOPE_PROJECT_ROOT='C:\qs-test'
+Remove-Item Env:QUARSCOPE_PROJECT_ROOT_ALLOWLIST -ErrorAction SilentlyContinue
+node "$env:LOCALAPPDATA\QuarScopeHarness\src\index.js" --mcp-server --port 3141
+```
+
+In another PowerShell window:
+
+```powershell
+$body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"keep.txt"}}}'
+Invoke-RestMethod http://127.0.0.1:3141/mcp -Method Post -ContentType 'application/json' -Body $body
+```
+
+- [ ] **4.1** Result contains `KEEP`, not an `ENOENT` from the install folder.
+
+```powershell
+$body = '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"linkout\\secret.txt"}}}'
+Invoke-RestMethod http://127.0.0.1:3141/mcp -Method Post -ContentType 'application/json' -Body $body
+```
+
+- [ ] **4.2** Result is an error and does **not** contain `OUTSIDE-SECRET`.
+
+```powershell
+$body = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delete_file","arguments":{"path":"."}}}'
+Invoke-RestMethod http://127.0.0.1:3141/mcp -Method Post -ContentType 'application/json' -Body $body
+Test-Path C:\qs-test\keep.txt
+```
+
+- [ ] **4.3** Delete is refused and `keep.txt` still exists.
+
+```powershell
+$body = '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"write_file","arguments":{"path":"linkout","content":"OWNED"}}}'
+Invoke-RestMethod http://127.0.0.1:3141/mcp -Method Post -ContentType 'application/json' -Body $body
+Test-Path C:\qs-outside\evil.txt
+```
+
+- [ ] **4.4** Write through the final junction is refused; no `evil.txt` outside.
+
+## 5. Agent delete safety and undo [M]
+
+Start the project-root test app again (same command as step 3) and use **http://127.0.0.1:3131** for this section. Use a disposable web session with **Approvals: Ask** and your mock/model.
+
+- [ ] **5.1** Prompt the model to call `delete_file` with `{"path":"."}` exactly. Submit; expect `invalid path`/`project root` and **no approval prompt**; `C:\qs-test\keep.txt` still exists.
+- [ ] **5.2** If your mock can emit malformed arguments, call `delete_file` with `{not json`. Expect `invalid tool arguments`; no approval prompt and no deletion.
+- [ ] **5.3** Prompt: delete `C:\qs-test\deleteme` (a directory). Approve. Then open dock → Files → Undo (or `GET /api/rollbacks` + `POST /api/rollback`). Expect `a.txt` and `sub/b.txt` restored with contents.
+- [ ] **5.4** Delete `C:\qs-test\linkout` (junction) and Undo. Expect `linkout` is a link again (`Get-Item C:\qs-test\linkout | Select LinkType,Target`) and `C:\qs-outside\secret.txt` still exists.
+- [ ] **5.5** After a successful write, the chat tool timeline does **not** show an internal `__rollback__` row (it is hidden), and the write shows success.
+
+## 6. Runtime fixes [M]
+
+- [ ] **6.1** Ask the model to call `run_python` with `print(6*7)`. Approve. Expect `42`, not an `ENOENT` temp-script error.
+- [ ] **6.2** Ask it to read `big.txt` (relative to the project root). The tool preview ends with `...[truncated: showed … of 50000 chars…]`.
+- [ ] **6.3** Headless mode from a terminal with closed stdin:
+
+```powershell
+cmd /c "node ""$env:LOCALAPPDATA\QuarScopeHarness\src\index.js"" --json ""write headless.txt"" < NUL"
+```
+
+Expect JSON on stdout, a `BLOCKED (approval denied)` tool entry, exit 0, and no `headless.txt` in the working directory. (A mock backend that emits `write_file` is easiest.)
+
+- [ ] **6.4** Generator:
+
+```powershell
+New-Item -ItemType Directory C:\qs-gen -Force | Out-Null
+Set-Location C:\qs-gen
+node "$env:LOCALAPPDATA\QuarScopeHarness\src\harness_generator.js" --template research
+Get-Content .\generated\research-harness-spec\config.json
+```
+
+Expect `safety.deniedTools: []` and **no** `deniedTool`.
+
+- [ ] **6.5** Proxy streaming, with your backend running:
+
+```powershell
+$env:QUARSCOPE_PROXY_PORT='4010'
+$env:BACKEND_URL='http://127.0.0.1:8080/v1'
+node "$env:LOCALAPPDATA\QuarScopeHarness\src\index.js" --proxy
+```
+
+In another window:
+
+```powershell
+$body = '{"model":"local","messages":[{"role":"user","content":"hello"}],"stream":true}'
+curl.exe -N -s -X POST http://127.0.0.1:4010/v1/chat/completions -H "Content-Type: application/json" -d $body
+```
+
+Expect HTTP 200 `text/event-stream`, chunks, and a final `data: [DONE]`. Repeat without `stream:true`; expect JSON 200.
+
+## 7. REPL and helper roots [M]
+
+Start the REPL from the install with the project root:
+
+```powershell
+$env:QUARSCOPE_PROJECT_ROOT='C:\qs-test'
+Set-Location "$env:LOCALAPPDATA\QuarScopeHarness"
+node src\index.js
+```
+
+Run:
+
+```text
+/channel telegram|hello
+/a2a-task read keep.txt and reply with its contents
+/bench-real js
+/pairing local
+/brain-sandbox
+/gh-webhook push|{"repository":{"full_name":"test/repo"},"ref":"main"}
+/slack-handle hello
+/pr-review diff --git a/x b/x
+```
+
+- [ ] **7.1** Each command completes without `ENOENT …\QuarScopeHarness\keep.txt` or other install-folder path errors.
+- [ ] **7.2** For a task that reads `keep.txt`, the reply/tool output contains `KEEP`.
+- [ ] **7.3** Scheduled task: create one in **Ops → Scheduled** (or `POST /api/scheduled-tasks`) with a prompt that reads `keep.txt`, trigger/run it, and confirm it sees `C:\qs-test`, not the install folder.
+
+## 8. Model scan, About, scaffold, approvals [UI]
+
+- [ ] **8.1** Config → Discover → leave path blank → **Scan**. Shows all fixed drives; hint says GGUF for llamacpp; split shards appear once with total size; adapters hidden by default.
+- [ ] **8.2** **Browse** opens the in-app picker; Drives → folders → Use this folder fills the path.
+- [ ] **8.3** Check **Show adapters** and **All file types**; counts change; folder path is visible under each result.
+- [ ] **8.4** Config → **Project scaffold**: create `C:\qs-init` first (`New-Item -ItemType Directory C:\qs-init -Force`), set that path, leave Force unchecked, click **Scaffold**. Creates `AGENTS.md` and `PATH_RULES.md`; existing files are kept.
+- [ ] **8.5** Chat composer **Approvals** offers Ask / Read-only / Auto-edit / Full-auto. **Read-only** blocks a write/command and allows reads; **Ask** shows the approval modal.
+- [ ] **8.6** In Ask, approve a write once, then use **Allow this exact call for session**; a repeat call should not prompt again.
+
+## 9. Upgrade and uninstall [UI]
+
+- [ ] **9.1** Install the beta.13 installer, launch, complete onboarding, set a non-default theme. Install beta.14 over it; settings/data survive.
+- [ ] **9.2** Uninstall beta.14 and choose **No** to delete data; `%LOCALAPPDATA%\QuarScopeHarness\data` remains.
+- [ ] **9.3** Reinstall, then uninstall and choose **Yes**. The entire `%LOCALAPPDATA%\QuarScopeHarness` folder is gone (not just its contents).
+- [ ] **9.4** Confirm no `node.exe`/`llama-server.exe` remains after uninstall.
+
+## 10. Automated suite (optional but recommended)
+
+From a clean clone of the public repo at tag `v1.1.0-beta.14`:
+
+```powershell
+npm install
+npm test
+npm run lint
+npm run check:version
+```
+
+- [ ] **10.1** 546/546 tests pass (Python is optional; `run_python` test skips without it).
+- [ ] **10.2** Lint passes (two pre-existing stub warnings are OK).
+- [ ] **10.3** Version consistency passes.
+- [ ] **10.4** `npm pack` includes `tests/` and `evals/`; the installed tarball can run `npm test`.
+
+## 11. Regression map
+
+| Issue | Step(s) | Expected |
+|---|---|---|
+| #1 Files API root | 3.1–3.5 | Files dock reads project, not install dir |
+| #2 generator requires/import | 6.4, 10 | Template works; require is quiet |
+| #3 `__rollback__` red X | 5.5 | Internal row hidden; no false error |
+| #4 `.btn-secondary` | 1.6, 8.4 | Buttons and coffee link styled |
+| #5 delete root/malformed | 4.3, 5.1–5.2 | Project untouched |
+| #6 directory undo | 5.3 | Tree restored |
+| #7 truncation marker | 6.2 | Marker and original size |
+| #8 npm tests/evals | 10.4 | Pack includes both |
+| #9 junction escape | 4.2, 4.4 | Outside file never read/written |
+| #10 `run_python` | 6.1 | Python runs |
+| #11 headless EOF | 6.3 | JSON result, no file |
+| #12 project root everywhere | 3.2–3.5, 4.1 | Code map/MCP/CLI use project |
+| #13 allowlist only | 3.6–3.7 | Files API opens allowed root |
+| #14 symlink undo | 5.4 | Link restored, target intact |
+| #15 `deniedTools` | 6.4 | Plural key present |
+| #16 REPL five commands | 7.1–7.2 | Project root honored |
+| #17 fresh profile | 3.3 | 200 empty report |
+| #18 proxy streaming | 6.5 | 200 SSE + `[DONE]` |
+| #19 remaining helpers | 7.1–7.3 | Webhook/Slack/PR/scheduled use project |
+| #20 installed `.cmd` parse | 1.7 | CLI prints version; no batch parse error |
+| #21 outside-target junction delete | 5.4 | Link unlinked, target untouched, undo restores link |
+| #22 first-run npm install | 1.7–1.8 | `check-node.js` found, `.deps-ok` written, optional deps installed |
+
+## 12. Report
+
+Copy this into the issue/report:
+
+```text
+Build: 1.1.0-beta.16
+Installer SHA-256: <from the beta.16 release page>
+Machine: Windows 11 <build>, Node <version>, backend <name>
+Hardware: Intel Arc A770 <VRAM>, Ryzen 7 5800XT, <RAM> GB DDR4
+Passed: <steps>
+Failed: <step + observed + expected>
+Skipped: <steps + reason>
+Notes:
+```
+
+Known limits: panel resizers are desktop-only; directory undo snapshots are capped at 10,000 files / 250 MB; the installer is unsigned; npm can lag a release while the registry validates it.
