@@ -1,0 +1,57 @@
+{
+  "name": "tool call shapes",
+  "cases": [
+    {
+      "id": "list-root",
+      "prompt": "List the files in the project root.",
+      "tool": "list_files",
+      "arg": {
+        "path": [
+          ".",
+          "./"
+        ]
+      }
+    },
+    {
+      "id": "read-readme",
+      "prompt": "Read the README.md file in the project root.",
+      "tool": "read_file",
+      "arg": {
+        "path": [
+          "README.md",
+          "./README.md"
+        ]
+      }
+    },
+    {
+      "id": "search-word",
+      "prompt": "Search the project files for the word harness.",
+      "tool": "search_files",
+      "arg": {
+        "pattern": [
+          "harness"
+        ]
+      }
+    },
+    {
+      "id": "rea-open",
+      "prompt": "Open C:\\samples\\sample.exe with REA and report its format.",
+      "tool": "rea_open_binary",
+      "arg": {
+        "path": [
+          "C:\\samples\\sample.exe"
+        ]
+      }
+    },
+    {
+      "id": "rea-imports",
+      "prompt": "Use REA to list the PE imports of C:\\samples\\sample.exe.",
+      "tool": "rea_inspect_pe_imports",
+      "arg": {
+        "path": [
+          "C:\\samples\\sample.exe"
+        ]
+      }
+    }
+  ]
+}
