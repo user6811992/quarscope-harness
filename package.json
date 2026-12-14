@@ -1,0 +1,79 @@
+{
+  "name": "quarscope-harness",
+  "version": "1.1.0-beta.17",
+  "author": "QuarScope",
+  "description": "QuarScope Harness - local-first AI agent harness for RE, tuned for local models and consumer hardware. Successor to the author's earlier MIT-licensed harness.",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "bin": {
+    "quarscope-harness": "src/index.js",
+    "quarscope": "src/index.js"
+  },
+  "files": [
+    "src/",
+    "public/",
+    "tests/",
+    "evals/",
+    "packaging/",
+    "scripts/",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md",
+    "CODE_OF_CONDUCT.md",
+    "docs/",
+    "ROADMAP.md",
+    "CHANGELOG.md",
+    "HARNESS_DOCS.md",
+    "CONTRIBUTING.md",
+    "llms.txt"
+  ],
+  "scripts": {
+    "preinstall": "node scripts/check-node.js",
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "init": "node src/index.js --init",
+    "test": "node tests/run-tests.js",
+    "lint": "node scripts/run-lint.js",
+    "check:version": "node scripts/check-version-consistency.js",
+    "eval": "node scripts/eval.js --set evals/harness.json --context README.md",
+    "eval:tools": "node scripts/eval_tools.js --set evals/tools.json",
+    "pipeline": "node scripts/pipeline.js",
+    "endpoints:export": "node scripts/endpoints_crypt.js export",
+    "endpoints:import": "node scripts/endpoints_crypt.js import",
+    "hardware": "node scripts/hardware.js",
+    "model:info": "node scripts/model-info.js",
+    "retune": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/retune.ps1"
+  },
+  "pkg": {
+    "assets": [
+      "public/**/*",
+      "README.md",
+      "LICENSE",
+      "CHANGELOG.md",
+      "llms.txt"
+    ],
+    "targets": [
+      "node24-win-x64",
+      "node24-linux-x64",
+      "node24-macos-x64"
+    ]
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {},
+  "optionalDependencies": {
+    "better-sqlite3": "^11.0.0",
+    "pdf-parse": "^1.1.1"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/user6811992/quarscope-harness.git"
+  },
+  "homepage": "https://github.com/user6811992/quarscope-harness",
+  "bugs": {
+    "url": "https://github.com/user6811992/quarscope-harness/issues"
+  }
+}
