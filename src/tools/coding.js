@@ -1,0 +1,139 @@
+// src/tools/coding.js
+const fs = require('fs');
+const path = require('path');
+const security = require('../core/security');
+
+function isDangerousCmd(cmd) {
+  if (typeof cmd !== 'string') return true;
+  const bad = [/\brm\s+-rf\b/i, /\bdel\s+\/[sqf]/i, /\bformat\b/i, /\bmkfs\b/i, /:\(\)\s*\{/, /\bshutdown\b/i, /\breboot\b/i];
+  return bad.some((r) => r.test(cmd));
+}
+
+function targetPath(projectRoot, p, opts) {
+  if (typeof p !== 'string' || !p.trim()) throw new Error('path is required');
+  return security.safePath(projectRoot, p, Object.assign({ allowRoot: false }, opts || {}));
+}
+
+async function execCodingTool(name, args, projectRoot, opts) {
+  opts = opts || {};
+  const offline = (opts.offline !== undefined) ? opts.offline : (process.env.QUARSCOPE_OFFLINE === 'true');
+  const sandbox = !!opts.sandbox;
+  const a = args || {};
+  if (a.path) a.path = require('../fs_robust').normalizePath(a.path);
+  switch (name) {
+    case 'list_files': {
+      const dir = security.safePath(projectRoot, a.path || '.');
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+      catch (e) { return { ok: false, output: 'cannot read directory: ' + (e.message || e) }; }
+      const out = entries.map((e) => (e.isDirectory() ? e.name + '/' : e.name)).join('\n');
+      return { ok: true, output: out || '(empty)' };
+    }
+    case 'read_file': {
+      const p = targetPath(projectRoot, a.path);
+      const st = fs.statSync(p);
+      if (st.size > 2 * 1024 * 1024) return { ok: false, output: 'file too large (>2MB)' };
+      const buf = fs.readFileSync(p);
+      if (buf.includes(0)) return { ok: false, output: 'binary file (' + st.size + ' bytes)' };
+      const content = buf.toString('utf8');
+      const max = a.maxBytes || 200000;
+      return { ok: true, output: content.slice(0, max) };
+    }
+    case 'write_file': {
+      const p = targetPath(projectRoot, a.path, { rejectFinalSymlink: true });
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, a.content == null ? '' : String(a.content), 'utf8');
+      return { ok: true, output: 'written ' + a.path };
+    }
+    case 'delete_file': {
+      const p = targetPath(projectRoot, a.path);
+      try {
+        const st = fs.lstatSync(p);
+        if (st.isSymbolicLink()) fs.unlinkSync(p);
+        else if (st.isDirectory()) fs.rmSync(p, { recursive: true, force: true });
+        else fs.unlinkSync(p);
+      } catch (e) { return { ok: false, output: 'delete failed: ' + (e.message || e) }; }
+      return { ok: true, output: 'deleted ' + a.path };
+    }
+    case 'search_files': {
+      const root = security.safePath(projectRoot, a.path || '.');
+      if (typeof a.pattern === 'string' && a.pattern.length > 500) return { ok: false, output: 'pattern too long' };
+      let re;
+      try { re = new RegExp(a.pattern || '', a.flags || 'i'); }
+      catch (e) { return { ok: false, output: 'invalid regex: ' + (e.message || e) }; }
+      const results = [];
+      const MAX_FILE = 512 * 1024;
+      const walk = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (e.isSymbolicLink()) continue;
+          const full = path.join(dir, e.name);
+          if (e.isDirectory()) { walk(full); continue; }
+          let st;
+          try { st = fs.statSync(full); } catch (err) { continue; }
+          if (!st.isFile() || st.size > MAX_FILE) continue;
+          try {
+            const txt = fs.readFileSync(full, 'utf8');
+            txt.split(/\r?\n/).forEach((line, i) => {
+              if (line.length > 4096) return;
+              if (re.test(line)) results.push(`${path.relative(projectRoot, full)}:${i + 1}: ${line.trim().slice(0, 300)}`);
+            });
+          } catch (err) {}
+        }
+      };
+      walk(root);
+      return { ok: true, output: results.slice(0, a.limit || 100).join('\n') || '(no matches)' };
+    }
+    case 'run_command': {
+      const cmd = a.command;
+      if (isDangerousCmd(cmd)) return { ok: false, output: 'BLOCKED: dangerous command' };
+      if (/[;&|`$()<>]/.test(cmd)) return { ok: false, output: 'BLOCKED: shell metacharacters not allowed' };
+      if (/[\r\n]/.test(cmd)) return { ok: false, output: 'BLOCKED: newlines not allowed' };
+      const parts = [];
+      let cur = '', quote = null;
+      for (let i = 0; i < cmd.length; i++) {
+        const ch = cmd[i];
+        if (quote) { if (ch === quote) quote = null; else cur += ch; }
+        else if (ch === '"' || ch === "'") quote = ch;
+        else if (/\s/.test(ch)) { if (cur) { parts.push(cur); cur = ''; } }
+        else cur += ch;
+      }
+      if (cur) parts.push(cur);
+      if (parts.length === 0) return { ok: false, output: 'BLOCKED: empty command' };
+      const useShell = process.platform === 'win32' && !sandbox;
+      if (sandbox) {
+        // sandbox: no shell, minimal env, strict timeout cap
+        return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: Math.min(a.timeout || 30000, 30000), shell: false, env: { PATH: process.env.PATH } });
+      }
+      if (useShell) return security.runProcess(require('../fs_robust').shellCompatible(cmd), [], { cwd: projectRoot, timeout: a.timeout || 60000, shell: true });
+      return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: a.timeout || 60000, shell: false });
+    }
+    case 'run_python': {
+      const code = String(a.code || '');
+      const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
+      fs.writeFileSync(tmp, code, 'utf8');
+      try {
+        return await security.runProcess('python', [tmp], { cwd: projectRoot, timeout: a.timeout || 60000 });
+      } finally {
+        try { fs.unlinkSync(tmp); } catch (e) {}
+      }
+    }
+    default:
+      return { ok: false, output: 'unknown tool: ' + name };
+  }
+}
+
+const CODING_TOOLS = [
+  { name: 'list_files', description: 'List files in a directory within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } },
+  { name: 'read_file', description: 'Read a file within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, maxBytes: { type: 'number' } }, required: ['path'] } },
+  { name: 'write_file', description: 'Write a file within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path'] } },
+  { name: 'delete_file', description: 'Delete a file or directory within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
+  { name: 'search_files', description: 'Search file contents by regex within the project root.', inputSchema: { type: 'object', properties: { pattern: { type: 'string' }, path: { type: 'string' }, flags: { type: 'string' }, limit: { type: 'number' } }, required: ['pattern'] } },
+  { name: 'run_command', description: 'Run a shell command (no shell metacharacters) in the project root.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] } },
+  { name: 'run_python', description: 'Run Python code.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, timeout: { type: 'number' } }, required: ['code'] } },
+];
+
+function codingToolsAsOpenai() {
+  return CODING_TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+}
+
+module.exports = { execCodingTool, codingToolsAsOpenai, CODING_TOOLS, isDangerousCmd };
