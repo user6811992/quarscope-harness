@@ -1,0 +1,45 @@
+{
+  "name": "harness facts",
+  "cases": [
+    {
+      "id": "web-port",
+      "question": "Which port does the web UI listen on by default?",
+      "must": [["3000"]]
+    },
+    {
+      "id": "reference-backend",
+      "question": "Which backend is the reference backend?",
+      "must": [["llama.cpp"]]
+    },
+    {
+      "id": "api-shape",
+      "question": "What API shape do the backends speak?",
+      "must": [["openai"], ["/v1"]]
+    },
+    {
+      "id": "approvals",
+      "question": "Which tools require approval before they run by default?",
+      "must": [["write_file"], ["destructive"]]
+    },
+    {
+      "id": "undo",
+      "question": "Where are file snapshots stored for undo?",
+      "must": [["data/rollback"]]
+    },
+    {
+      "id": "skills",
+      "question": "Where does a project skill live?",
+      "must": [["skills"], ["SKILL.md"]]
+    },
+    {
+      "id": "tests",
+      "question": "Which command runs the test suite?",
+      "must": [["npm test"]]
+    },
+    {
+      "id": "privacy",
+      "question": "Does the harness send telemetry?",
+      "must": [["no telemetry"]]
+    }
+  ]
+}
