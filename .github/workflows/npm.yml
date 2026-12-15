@@ -1,0 +1,73 @@
+name: npm
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  publish:
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+      - name: Verify tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")"
+      - run: npm test
+      - run: node scripts/check-version-consistency.js
+      - run: node -e "const r=require('./src/harness_lint').lint(); if(!r.ok) process.exit(1)"
+      - name: Upgrade npm (OIDC dist-tag support)
+        run: npm install -g npm@latest
+      - name: Publish (skip if published or validating)
+        id: publish
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if npm view "quarscope-harness@$V" version >/dev/null 2>&1; then
+            echo "quarscope-harness@$V already published; skipping publish"
+            exit 0
+          fi
+          TAG=$(node -p "require('./package.json').version.includes('-') ? 'beta' : 'latest'")
+          set +e
+          OUT=$(npm publish --access public --tag "$TAG" 2>&1)
+          CODE=$?
+          printf '%s\n' "$OUT"
+          if [ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q 'previously staged version'; then
+            echo "::warning::npm is validating $V; it will appear under $TAG after review. Do not republish."
+            echo "validating=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit $CODE
+      - name: Move latest dist-tag to this version
+        if: steps.publish.outputs.validating != 'true'
+        run: |
+          V=$(node -p "require('./package.json').version")
+          CUR=$(npm dist-tag ls quarscope-harness 2>/dev/null | awk -F': ' '/^latest:/{print $2}')
+          if [ "$CUR" = "$V" ]; then
+            echo "latest already points to $V"
+            exit 0
+          fi
+          for i in 1 2 3 4 5 6; do
+            set +e
+            OUT=$(npm dist-tag add "quarscope-harness@$V" latest 2>&1)
+            CODE=$?
+            set -e
+            printf '%s\n' "$OUT"
+            if [ $CODE -eq 0 ]; then
+              npm dist-tag ls quarscope-harness
+              exit 0
+            fi
+            # Permission/config problems do not fix themselves by retrying.
+            if printf '%s' "$OUT" | grep -qiE 'dist-tag|trusted publisher|E401|E403|EOTP'; then break; fi
+            sleep 15
+          done
+          echo "::warning::Published $V but could not move the latest tag. Enable 'Allow npm dist-tag' on this package's GitHub Actions trusted publisher, then run this workflow manually (Actions > npm > Run workflow)."
+        # Trusted publishing (OIDC) - no NPM_TOKEN needed.
+        # npm authenticates via the OIDC token from GitHub Actions.
+        # Dist-tag management needs npm >= 11.21 and "Allow npm dist-tag" on the trusted publisher.

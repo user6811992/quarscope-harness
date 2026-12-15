@@ -1,0 +1,84 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.85.0)'
+        required: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verify tag matches package.json
+        shell: pwsh
+        run: |
+          $tag = '${{ inputs.tag || github.ref_name }}'
+          $expected = $tag.TrimStart('v')
+          $actual = (Get-Content package.json | ConvertFrom-Json).version
+          if ($expected -ne $actual) { throw "Tag $tag does not match package.json version $actual" }
+          Write-Host "Releasing $tag"
+      - run: npm test
+      - run: node scripts/check-version-consistency.js
+      - run: node -e "const r=require('./src/harness_lint').lint(); if(!r.ok) process.exit(1)"
+      - name: Build installers (Harness + QuarScope RE)
+        run: |
+          choco install innosetup -y --no-progress
+          .\packaging\build.ps1 -Installer
+          .\packaging\build-re.ps1
+      - name: Upload installers + checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist/*.exe
+            dist/*.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: dist/
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+
+  linux:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.13
+      - run: npm test
+      - run: sudo apt-get update && sudo apt-get install -y squashfs-tools file
+      - run: bash packaging/linux/build-appimage.sh
+      - run: bash packaging/linux/build-deb.sh
+      - name: Upload Linux assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.tag || github.ref_name }}" dist/linux/*.AppImage dist/linux/*.deb dist/linux/*.sha256 --clobber
