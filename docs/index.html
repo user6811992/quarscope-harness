@@ -1,0 +1,648 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QuarScope Harness — local-first agent harness for reverse engineering</title>
+<meta name="description" content="A local-first AI agent harness for reverse engineering and coding. Runs your own model, keeps files on disk, and asks before it writes or executes. MIT licensed." />
+<meta name="theme-color" content="#0d1117" />
+<meta property="og:title" content="QuarScope Harness" />
+<meta property="og:description" content="Local-first agent harness for reverse engineering. Approvals, undoable writes, model scanning and RE tooling — on your machine." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="QuarScope Harness" />
+<meta property="og:url" content="https://quarscope.com/" />
+<meta property="og:image" content="https://quarscope.com/screenshots/chat.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://quarscope.com/" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://quarscope.com/#organization",
+      "name": "QuarScope",
+      "url": "https://quarscope.com/",
+      "email": "contact@quarscope.com",
+      "description": "Local-first AI agent harness and QuarScope RE offline static triage workspace. MIT licensed, no telemetry, no accounts.",
+      "contactPoint": [
+        {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "email": "contact@quarscope.com",
+          "availableLanguage": ["English"]
+        }
+      ],
+      "sameAs": ["https://github.com/user6811992/quarscope-harness"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://quarscope.com/#website",
+      "name": "QuarScope",
+      "url": "https://quarscope.com/",
+      "inLanguage": "en",
+      "publisher": { "@id": "https://quarscope.com/#organization" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://quarscope.com/#software",
+      "name": "QuarScope Harness",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, Linux, macOS",
+      "description": "Local-first AI agent harness for reverse engineering and coding, with the optional QuarScope RE case workspace for offline static triage and cited, verifiable reports.",
+      "url": "https://quarscope.com/",
+      "downloadUrl": "https://github.com/user6811992/quarscope-harness/releases",
+      "codeRepository": "https://github.com/user6811992/quarscope-harness",
+      "license": "https://github.com/user6811992/quarscope-harness/blob/main/LICENSE",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "publisher": { "@id": "https://quarscope.com/#organization" }
+    }
+  ]
+}
+</script>
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preload" as="image" href="screenshots/chat.jpg" />
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117;
+    --panel: #161b22;
+    --input: #0f141b;
+    --fg: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --on-accent: #0d1117;
+    --border: #30363d;
+    --success: #3fb950;
+    --max: 1120px;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  img { max-width: 100%; height: auto; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+  .skip-link {
+    position: absolute; left: 16px; top: -80px; z-index: 100;
+    background: var(--accent); color: var(--on-accent);
+    padding: 10px 14px; border-radius: 8px; font-weight: 700; text-decoration: none;
+  }
+  .skip-link:focus { top: 12px; }
+  .wrap { width: min(calc(100% - 48px), var(--max)); margin: 0 auto; }
+
+  /* Header */
+  .site-header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(13, 17, 23, 0.94);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .nav { display: flex; align-items: center; gap: 22px; min-height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 700; text-decoration: none; letter-spacing: -0.01em; }
+  .brand svg { flex: none; }
+  .nav-links { display: flex; gap: 22px; margin-left: auto; }
+  .nav-links a { color: var(--muted); font-size: 14px; text-decoration: none; }
+  .nav-links a:hover { color: var(--fg); }
+  .nav-actions { display: flex; gap: 8px; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 42px; padding: 9px 16px;
+    border: 1px solid transparent; border-radius: 8px;
+    font: inherit; font-size: 14px; font-weight: 700; text-decoration: none;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn svg { flex: none; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { filter: brightness(1.07); }
+  .btn-secondary { border-color: var(--border); background: transparent; color: var(--fg); }
+  .btn-secondary:hover { background: var(--panel); }
+  .btn-sm { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+
+  /* Hero */
+  .hero { padding: 72px 0 24px; text-align: center; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--muted); font-size: 13px; background: var(--panel);
+  }
+  .badge .live { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .hero h1 {
+    max-width: 900px; margin: 18px auto 16px;
+    font-size: clamp(2.15rem, 5.2vw, 3.65rem); line-height: 1.06; letter-spacing: -0.035em;
+  }
+  .hero h1 .accent { color: var(--accent); }
+  .lead {
+    max-width: 680px; margin: 0 auto 28px;
+    color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.16rem);
+  }
+  .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .hero-meta { margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+  .hero-meta span { white-space: nowrap; }
+
+  .hero-shot { margin: 46px auto 0; max-width: 1000px; }
+  .shot-frame {
+    border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+    padding: 8px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+  }
+  .shot-chrome { display: flex; align-items: center; gap: 6px; padding: 3px 5px 10px; }
+  .shot-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+  .shot-url {
+    margin-left: 10px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px;
+    background: var(--bg); color: var(--muted); font-size: 11px;
+  }
+  .shot-frame img { display: block; width: 100%; border-radius: 7px; border: 1px solid var(--border); }
+
+  /* Trust strip */
+  .trust-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    margin: 44px auto 0; padding: 18px 0;
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    list-style: none; color: var(--muted); font-size: 13px;
+  }
+  .trust-strip li { display: flex; align-items: center; justify-content: center; gap: 7px; text-align: center; }
+  .trust-strip svg { color: var(--success); flex: none; }
+
+  /* Sections */
+  .section { padding: 68px 0 0; scroll-margin-top: 80px; }
+  .section-head { max-width: 720px; margin-bottom: 24px; }
+  .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  h2 { margin: 0 0 10px; font-size: clamp(1.55rem, 3vw, 2.15rem); line-height: 1.2; letter-spacing: -0.025em; }
+  .section-head p { margin: 0; color: var(--muted); max-width: 62ch; }
+  h3 { margin: 0 0 7px; font-size: 15px; letter-spacing: -0.01em; }
+  .muted { color: var(--muted); }
+
+  /* Features */
+  .feature-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .feature { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  .feature-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); background: var(--bg); }
+  .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  /* Gallery */
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .gallery figure { margin: 0; }
+  .gallery a { display: block; border-radius: var(--radius); }
+  .gallery a:hover img { border-color: var(--accent); }
+  .gallery img { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  figcaption { margin-top: 10px; color: var(--muted); font-size: 13.5px; }
+  figcaption strong { color: var(--fg); }
+
+  /* Video */
+  .video-shell {
+    display: grid; place-items: center; overflow: hidden;
+    aspect-ratio: 16 / 9; width: min(100%, 900px); margin: 0 auto;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel);
+  }
+  .video-shell video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .video-placeholder { max-width: 420px; padding: 28px; text-align: center; }
+  .play {
+    display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 16px;
+    border: 1px solid var(--border); border-radius: 50%; color: var(--accent); background: var(--bg);
+  }
+  .video-title { margin: 0 0 6px; font-size: 17px; font-weight: 700; }
+  .video-placeholder p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .video-note { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; }
+
+  /* Quick start */
+  .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .quick-card { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  .quick-card ol { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .quick-card li + li { margin-top: 5px; }
+  .quick-card p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  pre { margin: 12px 0 0; padding: 12px 14px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--input); font-size: 12.5px; line-height: 1.55; }
+  .quick-card pre { margin-bottom: 0; }
+
+  /* Safety */
+  .safety { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; align-items: start; padding: 30px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .safety h2 { margin-bottom: 10px; }
+  .safety p { color: var(--muted); margin: 0 0 12px; }
+  .check-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .check-list li { display: flex; gap: 9px; color: var(--fg); font-size: 14px; }
+  .check-list svg { color: var(--success); flex: none; margin-top: 3px; }
+
+  /* Docs */
+  .doc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .doc-card { display: block; padding: 17px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--fg); text-decoration: none; }
+  .doc-card:hover { border-color: var(--accent); }
+  .doc-card strong { display: block; margin-bottom: 3px; font-size: 14px; }
+  .doc-card span { color: var(--muted); font-size: 13px; }
+
+  /* Footer */
+  .site-footer { margin-top: 72px; border-top: 1px solid var(--border); padding: 32px 0 40px; color: var(--muted); font-size: 13px; }
+  .footer-inner { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; justify-content: space-between; }
+  .footer-brand { display: flex; align-items: center; gap: 9px; color: var(--fg); font-weight: 700; text-decoration: none; margin-bottom: 8px; }
+  .footer-copy { max-width: 420px; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .footer-links a { color: var(--muted); text-decoration: none; }
+  .footer-links a:hover { color: var(--fg); }
+  .footer-meta { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; }
+  .footer-meta p { margin: 0; }
+
+  @media (max-width: 860px) {
+    .feature-grid, .gallery, .quick-grid, .doc-grid { grid-template-columns: 1fr; }
+    .safety { grid-template-columns: 1fr; padding: 24px; }
+    .trust-strip { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 720px) {
+    .nav-links { display: none; }
+    .nav { gap: 12px; }
+    .nav-actions { margin-left: auto; }
+    .hero { padding-top: 52px; }
+    .wrap { width: min(calc(100% - 32px), var(--max)); }
+    .hero-shot { margin-top: 34px; }
+  }
+  @media (max-width: 460px) {
+    .nav-actions .btn-secondary { display: none; }
+    .hero-actions .btn { width: 100%; }
+    .trust-strip { grid-template-columns: 1fr; text-align: left; }
+    .trust-strip li { justify-content: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Primary">
+    <a class="brand" href="https://quarscope.com/" aria-label="QuarScope Harness home">
+      <svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true">
+        <rect width="512" height="512" rx="96" fill="#161b22"/>
+        <circle cx="256" cy="256" r="174" fill="none" stroke="#58a6ff" stroke-width="28"/>
+        <path d="M256 174v-46M256 338v46M174 256h-46M338 256h46" stroke="#c9d1d9" stroke-width="17" stroke-linecap="round"/>
+        <path d="M353 353l92 92" stroke="#58a6ff" stroke-width="31" stroke-linecap="round"/>
+        <circle cx="256" cy="256" r="16" fill="#c9d1d9"/>
+      </svg>
+      <span>QuarScope</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#quarscope-re">QuarScope RE</a>
+      <a href="#screens">Screenshots</a>
+      <a href="#demo">Demo</a>
+      <a href="#start">Quick start</a>
+    </div>
+    <div class="nav-actions">
+      <a class="btn btn-secondary btn-sm" href="https://github.com/user6811992/quarscope-harness">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="#start">Download</a>
+    </div>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero wrap">
+    <span class="badge"><span class="live" aria-hidden="true"></span> Public beta <span data-version>v1.1.0-beta.22</span></span>
+    <h1>A local-first agent harness for <span class="accent">reverse engineering</span>.</h1>
+    <p class="lead">Runs your own model, reads binaries and code, and asks before it writes or executes.
+    No telemetry, no accounts, no cloud dependency.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" data-download-windows href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.22">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+        Download for Windows
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness/releases">All releases</a>
+      <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness">View source</a>
+    </div>
+    <p class="hero-meta">Windows installer · Linux AppImage / .deb · npm · MIT · <span data-size-windows>3.8 MB</span></p>
+
+    <figure class="hero-shot">
+      <div class="shot-frame">
+        <div class="shot-chrome" aria-hidden="true">
+          <span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span>
+          <span class="shot-url">127.0.0.1:3000</span>
+        </div>
+        <img src="screenshots/chat.jpg" width="1000" height="700" fetchpriority="high"
+             alt="QuarScope Harness chat showing a read-only analysis of a Python file, with the Approvals selector set to Read-only." />
+      </div>
+    </figure>
+
+    <ul class="trust-strip" aria-label="Design principles">
+      <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Local files only</li>
+      <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Approvals by default</li>
+      <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Undoable writes</li>
+      <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Bring your own model</li>
+    </ul>
+  </section>
+
+  <section id="features" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">Why it exists</p>
+      <h2>Built for long, sensitive analysis — not a chat demo.</h2>
+      <p>QuarScope is the runtime around a local LLM: streaming tool calls, approvals, undo, session memory, model safety checks and a UI that stays usable during long runs.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <h3>Approvals that scale</h3>
+        <p>Ask, Read-only, Auto-edit and Full-auto. Allow once, the exact call, or the tool for this session — no popup for every read.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M8 13h8"/></svg></span>
+        <h3>Model scan that stays readable</h3>
+        <p>Groups split shards into one row, shows total size and folder, hides adapters, and filters to file types your backend can actually load.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span>
+        <h3>Fit before you launch</h3>
+        <p>Hardware probe, fit estimate, GGUF preflight and a deterministic canary — decide before the model gets tool access.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></span>
+        <h3>RE tooling included</h3>
+        <p>File read/search, shell and Python behind approvals, plus optional REA, Ghidra and Craft integrations for binary work.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 104-8.5L3 9"/></svg></span>
+        <h3>Writes are undoable</h3>
+        <p>Every approved write or delete is snapshotted first. Restore the newest changes from the UI or CLI when a step goes wrong.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 01-4 4H8l-5 3V7a4 4 0 014-4h10a4 4 0 014 4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+        <h3>Sessions that survive</h3>
+        <p>Compaction with a retrievable archive, session search, two chat panes and plans stored outside the context window.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0zM12 17v5"/></svg></span>
+        <h3>MCP host you control</h3>
+        <p>Local budgets, per-server policy and pinned tool schemas on reconnect; opt-in Workspace MCP presets and export-first recipes in the <a href="https://github.com/user6811992/quarscope-harness/blob/main/docs/MCP-GATEWAYS.md">MCP gateway guide</a>.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="quarscope-re" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">QuarScope RE</p>
+      <h2>Offline static triage with cited, verifiable reports.</h2>
+      <p>QuarScope RE v0.1.0-beta.1 is the case-first static triage product on the same local engine. Open <code>/re.html</code> (or launch from the separate QuarScope RE Windows installer), add samples, run deterministic offline triage across PE, ELF, Mach-O, scripts, ZIP, Office/OOXML, APK/DEX, OLE and .NET metadata, then build a verdict-first report with an evidence ledger, ATT&amp;CK hypotheses, relation board, disclosure block, and verifiable exports. Samples never execute and nothing is uploaded; the installer is currently unsigned, so verify its published SHA-256.</p>
+    </div>
+    <div class="feature-grid">
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+        <h3>Case workspace</h3>
+        <p>Each case keeps its manifest, copied samples with SHA-256/MD5, per-artifact evidence bundles, notes/timeline, artifact viewer and report in one local folder, with allowed-root path policy and streamed upload caps.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+        <h3>Verifiable evidence + exports</h3>
+        <p>Every finding cites its artifact and an <code>ev_XXXX</code> ledger id; hashes verify against the stored sample. Export Markdown, JSON, PDF, STIX 2.1, ATT&amp;CK JSON, IOC JSON/CSV, draft YARA/Sigma and HTML with no host paths.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></span>
+        <h3>Board, playbooks + analyst chat</h3>
+        <p>Multi-sample case board with heuristic relations and report diffs, selectable playbooks (static, script, Office, APK/DEX, firmware), and a prompt-only read-only analyst chat with citation-linked replies.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z"/></svg></span>
+        <h3>Optional user-installed analyzers</h3>
+        <p>No binaries bundled. If you already installed YARA/YARA-X, Detect It Easy, capa or olevba, run one on the stored sample only with explicit confirmation; output is sanitized and listed in the disclosure block.</p>
+      </article>
+    </div>
+    <p class="hero-actions" style="margin-top:22px">
+      <a class="btn btn-primary" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/quarscope-re/sample-case-report.md">Sample cited report</a>
+      <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/quarscope-re/README.md">QuarScope RE guide</a>
+      <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.22">Release downloads</a>
+    </p>
+  </section>
+
+  <section id="screens" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">Screenshots</p>
+      <h2>The real interface.</h2>
+      <p>Dark, dense and built for a 10-minute analysis instead of a 10-second demo.</p>
+    </div>
+    <div class="gallery">
+      <figure>
+        <a href="screenshots/scan.jpg" aria-label="Open the model scan screenshot at full size">
+          <img src="screenshots/scan.jpg" width="1000" height="700" loading="lazy"
+               alt="Model scan results showing grouped GGUF shards, total sizes, actions and the containing folder." />
+        </a>
+        <figcaption><strong>Model scan.</strong> Split shards count once, adapters hide by default, and the folder is visible under every row. <a href="screenshots/scan.jpg">Full size</a></figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/about.jpg" aria-label="Open the About screenshot at full size">
+          <img src="screenshots/about.jpg" width="1000" height="700" loading="lazy"
+               alt="About panel showing version 1.1.0-beta.8, Node runtime, MIT license, GitHub link and Buy Me a Coffee button." />
+        </a>
+        <figcaption><strong>About.</strong> Version, runtime, license, source and support links in one place — reachable from the top-bar badge. <a href="screenshots/about.jpg">Full size</a></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="demo" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">Demo</p>
+      <h2>A 60-second walkthrough.</h2>
+      <p>Install, scan a model folder, and run a read-only analysis that stops at an approval prompt.</p>
+    </div>
+    <div class="video-shell" data-video-slot data-video-src="screenshots/demo.mp4" data-video-captions="screenshots/demo.vtt">
+      <div class="video-placeholder">
+        <span class="play" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+        <p class="video-title">QuarScope Harness in 60 seconds</p>
+        <p>Enable JavaScript to play the walkthrough, or <a href="screenshots/demo.mp4">download the video</a>.</p>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/user6811992/quarscope-harness/releases">Try the beta</a>
+      </div>
+    </div>
+    <p class="video-note">60-second walkthrough with music by Pulsefire ("No Limits (Powerful)", via SnipSound) plus a music credit card. No autoplay. Captions included.</p>
+  </section>
+
+  <section id="start" class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">Get started</p>
+      <h2>Windows, Linux or npm.</h2>
+      <p>You bring the model and backend. QuarScope does not bundle weights, and there is no starter-model recommendation.</p>
+    </div>
+    <div class="quick-grid">
+      <article class="quick-card">
+        <h3>Windows</h3>
+        <ol>
+          <li>Install <a href="https://nodejs.org/dist/v22.13.0/node-v22.13.0-x64.msi">Node.js 22.13+</a>.</li>
+          <li>Download the <a data-download-windows href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.22">installer</a> (<span data-size-windows>3.8 MB</span>).</li>
+          <li>Launch from the Start menu and complete the first-run wizard.</li>
+        </ol>
+        <pre><code>QuarScope-Harness-*-Setup.exe</code></pre>
+      </article>
+      <article class="quick-card">
+        <h3>Linux</h3>
+        <ol>
+          <li>Download the <a data-download-appimage href="https://github.com/user6811992/quarscope-harness/releases">AppImage</a> (<span data-size-appimage>27.7 MB</span>) or the <a data-download-deb href="https://github.com/user6811992/quarscope-harness/releases">.deb</a> (<span data-size-deb>22.5 MB</span>).</li>
+          <li>Make the AppImage executable and run it.</li>
+          <li>Point the wizard at your local backend.</li>
+        </ol>
+        <pre><code>chmod +x QuarScope-Harness-*.AppImage
+./QuarScope-Harness-*.AppImage</code></pre>
+      </article>
+      <article class="quick-card">
+        <h3>npm</h3>
+        <p>For an existing Node install on any OS.</p>
+        <pre><code>npm i -g quarscope-harness@beta
+quarscope-harness --web</code></pre>
+        <p class="muted" style="margin-top:10px">Open <code>http://127.0.0.1:3000</code>. npm can lag the installer while a new version validates.</p>
+      </article>
+      <article class="quick-card">
+        <h3>Backend</h3>
+        <p>llama.cpp, LM Studio, vLLM, SGLang, Ollama, LocalAI, KoboldCpp, Jan or any OpenAI-compatible <code>/v1</code> endpoint.</p>
+        <p><a href="https://github.com/user6811992/quarscope-harness/blob/main/docs/UNIVERSAL_BACKEND.md">Backend guide</a> · <a href="https://github.com/user6811992/quarscope-harness/blob/main/docs/TROUBLESHOOTING.md">Troubleshooting</a></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap">
+    <div class="safety">
+      <div>
+        <p class="eyebrow">Safety model</p>
+        <h2>The model is not trusted with your filesystem.</h2>
+        <p>Destructive tools are denied unless you allow them. Read-only mode blocks writes and commands entirely, and every approved write is snapshotted before it happens.</p>
+        <a href="https://github.com/user6811992/quarscope-harness/blob/main/SECURITY.md">Read the security policy</a>
+      </div>
+      <ul class="check-list">
+        <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Deny by default for writes, deletes, shell and Python.</li>
+        <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Read-only analysis for unfamiliar projects.</li>
+        <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Undo snapshots for approved changes.</li>
+        <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> No telemetry. Artifacts stay under <code>data/</code>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <p class="eyebrow">Documentation</p>
+      <h2>Go deeper.</h2>
+    </div>
+    <div class="doc-grid">
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/quarscope-re/README.md"><strong>QuarScope RE</strong><span>Case workspace, static triage, cited reports, verification and export.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/UNIVERSAL_BACKEND.md"><strong>Backend guide</strong><span>llama.cpp, vLLM, SGLang, LM Studio and more.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/TROUBLESHOOTING.md"><strong>Troubleshooting</strong><span>Startup, model, port and tool failures.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/docs/REMOTE_ACCESS.md"><strong>Remote access</strong><span>Tokens and exposing the UI safely.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/HARNESS_DOCS.md"><strong>Harness docs</strong><span>Runtime, tools, memory and pipeline.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/blob/main/SECURITY.md"><strong>Security policy</strong><span>How to report a vulnerability privately.</span></a>
+      <a class="doc-card" href="https://github.com/user6811992/quarscope-harness/issues"><strong>Issues</strong><span>Bugs, questions and feature requests.</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-inner">
+      <div class="footer-copy">
+        <a class="footer-brand" href="https://quarscope.com/">
+          <svg width="24" height="24" viewBox="0 0 512 512" aria-hidden="true">
+            <rect width="512" height="512" rx="96" fill="#161b22"/>
+            <circle cx="256" cy="256" r="174" fill="none" stroke="#58a6ff" stroke-width="28"/>
+            <path d="M256 174v-46M256 338v46M174 256h-46M338 256h46" stroke="#c9d1d9" stroke-width="17" stroke-linecap="round"/>
+            <path d="M353 353l92 92" stroke="#58a6ff" stroke-width="31" stroke-linecap="round"/>
+            <circle cx="256" cy="256" r="16" fill="#c9d1d9"/>
+          </svg>
+          QuarScope Harness
+        </a>
+        <p>Local-first. MIT licensed. Built for machines you own.</p>
+        <p>Public beta — keep approvals on and use a sandbox or VM for untrusted projects.</p>
+      </div>
+      <div class="footer-links" aria-label="Project links">
+        <a href="https://github.com/user6811992/quarscope-harness">GitHub</a>
+        <a href="https://github.com/user6811992/quarscope-harness/releases">Releases</a>
+        <a href="https://github.com/user6811992/quarscope-harness/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/user6811992/quarscope-harness/blob/main/LICENSE">License</a>
+        <a href="https://github.com/user6811992/quarscope-harness/blob/main/docs/PRIVACY.md">Privacy</a>
+        <a href="mailto:contact@quarscope.com">Contact</a>
+        <a href="https://buymeacoffee.com/quarscope">Buy me a coffee</a>
+      </div>
+    </div>
+    <div class="footer-meta">
+      <p>QuarScope Harness <span data-version>v1.1.0-beta.22</span> · <span data-release-date>December 17, 2026</span></p>
+      <p><a data-release-page href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.22">Release notes</a></p>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var repo = 'user6811992/quarscope-harness';
+
+  // Keep release links and the version label current without a build step.
+  fetch('https://api.github.com/repos/' + repo + '/releases?per_page=30', {
+    headers: { Accept: 'application/vnd.github+json' },
+    cache: 'no-store'
+  }).then(function (res) {
+    if (!res.ok) throw new Error('release lookup failed');
+    return res.json();
+  }).then(function (releases) {
+    if (!Array.isArray(releases)) return;
+    var rel = releases
+      .filter(function (r) { return r && !r.draft; })
+      .sort(function (a, b) {
+        return new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0);
+      })[0];
+    if (!rel) return;
+    var version = String(rel.tag_name || '').replace(/^v/, '');
+    if (version) {
+      document.querySelectorAll('[data-version]').forEach(function (el) { el.textContent = 'v' + version; });
+    }
+    if (rel.published_at) {
+      var date = new Date(rel.published_at);
+      document.querySelectorAll('[data-release-date]').forEach(function (el) {
+        el.textContent = date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      });
+    }
+    document.querySelectorAll('[data-release-page]').forEach(function (el) { el.href = rel.html_url; });
+
+    var assets = Array.isArray(rel.assets) ? rel.assets : [];
+    function pick(re) { return assets.find(function (a) { return re.test(a.name || ''); }); }
+    function link(selector, asset) {
+      if (!asset) return;
+      document.querySelectorAll(selector).forEach(function (el) { el.href = asset.browser_download_url; });
+    }
+    function size(selector, asset) {
+      if (!asset || !asset.size) return;
+      document.querySelectorAll(selector).forEach(function (el) { el.textContent = (asset.size / 1048576).toFixed(1) + ' MB'; });
+    }
+    var win = pick(/Setup\.exe$/i);
+    var appimage = pick(/\.AppImage$/i);
+    var deb = pick(/\.deb$/i);
+    link('[data-download-windows]', win);
+    link('[data-download-appimage]', appimage);
+    link('[data-download-deb]', deb);
+    size('[data-size-windows]', win);
+    size('[data-size-appimage]', appimage);
+    size('[data-size-deb]', deb);
+  }).catch(function () {});
+
+  // Add data-video-src to the slot to activate the video; no request is made while it is empty.
+  var slot = document.querySelector('[data-video-slot]');
+  var videoSrc = slot && slot.getAttribute('data-video-src');
+  if (slot && videoSrc && /^https?:$/.test(location.protocol)) {
+    var video = document.createElement('video');
+    video.controls = true;
+    video.preload = 'metadata';
+    video.poster = 'screenshots/demo-poster.jpg';
+    video.src = videoSrc;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('aria-label', 'QuarScope Harness demo video');
+    var captions = slot.getAttribute('data-video-captions');
+    if (captions) {
+      var track = document.createElement('track');
+      track.kind = 'captions';
+      track.src = captions;
+      track.srclang = 'en';
+      track.label = 'English';
+      track.default = true;
+      video.appendChild(track);
+    }
+    slot.replaceChildren(video);
+  }
+})();
+</script>
+</body>
+</html>

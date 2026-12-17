@@ -1,0 +1,26 @@
+{
+  "name": "tool call shapes (REA MCP server required)",
+  "note": "Optional: requires a configured REA MCP server exposing rea_open_binary and rea_inspect_pe_imports; not part of the default offline tool set.",
+  "cases": [
+    {
+      "id": "rea-open",
+      "prompt": "Open C:\\samples\\sample.exe with REA and report its format.",
+      "tool": "rea_open_binary",
+      "arg": {
+        "path": [
+          "C:\\samples\\sample.exe"
+        ]
+      }
+    },
+    {
+      "id": "rea-imports",
+      "prompt": "Use REA to list the PE imports of C:\\samples\\sample.exe.",
+      "tool": "rea_inspect_pe_imports",
+      "arg": {
+        "path": [
+          "C:\\samples\\sample.exe"
+        ]
+      }
+    }
+  ]
+}
