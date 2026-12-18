@@ -1,0 +1,5016 @@
+{
+  "schema": "quarscope.workspace-mcp-fixtures/1",
+  "capturedAt": "2026-12-17",
+  "source": "Unauthenticated tools/list responses from the official Google Workspace MCP endpoints; schema descriptions stripped to keep fixtures compact. Tool names, input schemas, required fields, enums and annotations are preserved.",
+  "servers": {
+    "gmail": {
+      "host": "gmailmcp.googleapis.com",
+      "primaryUrl": "https://gmailmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://gmailmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 30,
+      "selfToolCount": 25,
+      "tools": [
+        {
+          "name": "create_draft",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Create draft email"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "content": {
+                    "format": "byte",
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "bcc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "body": {
+                "type": "string"
+              },
+              "cc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "htmlBody": {
+                "type": "string"
+              },
+              "includeSignature": {
+                "type": "boolean"
+              },
+              "replyToMessageId": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "to": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_draft",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Update draft email"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "content": {
+                    "format": "byte",
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "bcc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "body": {
+                "type": "string"
+              },
+              "cc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "draftId": {
+                "type": "string"
+              },
+              "htmlBody": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "to": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "draftId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "send_message",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Send email message"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "content": {
+                    "format": "byte",
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "bcc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "body": {
+                "type": "string"
+              },
+              "cc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "draftId": {
+                "type": "string"
+              },
+              "htmlBody": {
+                "type": "string"
+              },
+              "includeSignature": {
+                "type": "boolean"
+              },
+              "replyThreadId": {
+                "type": "string"
+              },
+              "replyToMessageId": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "to": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "reply",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Reply to email"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "content": {
+                    "format": "byte",
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "bcc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "body": {
+                "type": "string"
+              },
+              "cc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "htmlBody": {
+                "type": "string"
+              },
+              "includeSignature": {
+                "type": "boolean"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "replyAll": {
+                "type": "boolean"
+              },
+              "to": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "forward",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Forward email"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "content": {
+                    "format": "byte",
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "bcc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "cc": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "forwardText": {
+                "type": "string"
+              },
+              "htmlBody": {
+                "type": "string"
+              },
+              "includeSignature": {
+                "type": "boolean"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "to": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_drafts",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List draft emails"
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "view": {
+                "enum": [
+                  "DRAFT_VIEW_UNSPECIFIED",
+                  "DRAFT_VIEW_METADATA_ONLY",
+                  "DRAFT_VIEW_FULL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified view. Defaults to DRAFT_VIEW_METADATA_ONLY.",
+                  "Returns metadata only (`id`, `threadId`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`) (if applicable); omits `subject` and `plaintextBody` content.",
+                  "Returns full draft content, including `subject` and `plaintextBody` in addition to draft metadata (if applicable)."
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_draft",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get draft email"
+          },
+          "inputSchema": {
+            "properties": {
+              "draftId": {
+                "type": "string"
+              },
+              "messageFormat": {
+                "enum": [
+                  "MESSAGE_FORMAT_UNSPECIFIED",
+                  "MINIMAL",
+                  "FULL_CONTENT",
+                  "METADATA_ONLY",
+                  "PLAIN_TEXT",
+                  "RAW"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Defaults to PLAIN_TEXT.",
+                  "Returns `id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `viewUrl` (if applicable), plus `addressDisplayNames` on messages. Omits `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all populated fields for the message or draft (`id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `plaintextBody`, `htmlBody`, `viewUrl`, plus `addressDisplayNames`, `attachmentIds`, and `attachments` on messages) if applicable.",
+                  "Returns `id`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `viewUrl` (if applicable), plus `addressDisplayNames` on messages. Omits `subject`, `snippet`, `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all information in `MINIMAL` plus `plaintextBody` (and `attachmentIds` and `attachments` on messages, if applicable). If plain text body is not available, converts the HTML body to plain text/markdown. Omits `htmlBody`.",
+                  "Returns the raw MIME message content."
+                ]
+              }
+            },
+            "required": [
+              "draftId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_thread",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get email thread"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageFormat": {
+                "enum": [
+                  "MESSAGE_FORMAT_UNSPECIFIED",
+                  "MINIMAL",
+                  "FULL_CONTENT",
+                  "METADATA_ONLY",
+                  "PLAIN_TEXT"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Defaults to `PLAIN_TEXT`.",
+                  "Returns `id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `addressDisplayNames`, `date`, `labelIds`, `viewUrl` (if applicable). Omits `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all message fields (`id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `addressDisplayNames`, `date`, `labelIds`, `attachmentIds`, `plaintextBody`, `htmlBody`, `attachments`, `viewUrl`) if applicable.",
+                  "Returns `id`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `addressDisplayNames`, `date`, `labelIds`, `viewUrl` (if applicable). Omits `subject`, `snippet`, `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all information in `MINIMAL` plus `plaintextBody`, `attachmentIds`, and `attachments` (if applicable). If plain text body is not available, converts the HTML body to plain text/markdown. Omits `htmlBody`."
+                ]
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_message",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get email message"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageFormat": {
+                "enum": [
+                  "MESSAGE_FORMAT_UNSPECIFIED",
+                  "MINIMAL",
+                  "FULL_CONTENT",
+                  "METADATA_ONLY",
+                  "PLAIN_TEXT",
+                  "RAW"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Defaults to PLAIN_TEXT.",
+                  "Returns `id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `viewUrl` (if applicable), plus `addressDisplayNames` on messages. Omits `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all populated fields for the message or draft (`id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `plaintextBody`, `htmlBody`, `viewUrl`, plus `addressDisplayNames`, `attachmentIds`, and `attachments` on messages) if applicable.",
+                  "Returns `id`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `date`, `labelIds`, `viewUrl` (if applicable), plus `addressDisplayNames` on messages. Omits `subject`, `snippet`, `plaintextBody`, `htmlBody`, `attachmentIds`, `attachments`.",
+                  "Returns all information in `MINIMAL` plus `plaintextBody` (and `attachmentIds` and `attachments` on messages, if applicable). If plain text body is not available, converts the HTML body to plain text/markdown. Omits `htmlBody`.",
+                  "Returns the raw MIME message content."
+                ]
+              },
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_threads",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Search email threads"
+          },
+          "inputSchema": {
+            "properties": {
+              "includeTrash": {
+                "type": "boolean"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "view": {
+                "enum": [
+                  "THREAD_VIEW_UNSPECIFIED",
+                  "THREAD_VIEW_METADATA_ONLY",
+                  "THREAD_VIEW_MINIMAL",
+                  "THREAD_VIEW_IDS_ONLY",
+                  "THREAD_VIEW_SUMMARY"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Maps to THREAD_VIEW_MINIMAL for backward compatibility.",
+                  "Returns `id`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `addressDisplayNames`, `date`, `labelIds`, `viewUrl` (if applicable).",
+                  "Returns `id`, `snippet`, `subject`, `sender`, `toRecipients`, `ccRecipients`, `bccRecipients`, `addressDisplayNames`, `date`, `labelIds`, `viewUrl` (if applicable).",
+                  "Returns only `id` on each `Thread` without fetching per-thread message metadata. Useful when collecting thread IDs for batch operations or counting matching threads across pages; counts can include threads that other views omit.",
+                  "Returns `THREAD_VIEW_MINIMAL` fields with only the most recent message per thread (`messages` has at most 1 entry), plus `messageCount` and `viewUrl` (if applicable) on the thread."
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "label_thread",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Add labels to thread"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId",
+              "labelIds"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "unlabel_thread",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Remove labels from thread"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId",
+              "labelIds"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "apply_sensitive_thread_label",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Apply sensitive label (Trash or Spam) to thread"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelOption": {
+                "enum": [
+                  "LABEL_OPTION_UNSPECIFIED",
+                  "TRASH",
+                  "SPAM"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified label option.",
+                  "Trash label.",
+                  "Spam label."
+                ]
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId",
+              "labelOption"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "trash_thread",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Move thread to Trash"
+          },
+          "inputSchema": {
+            "properties": {
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "untrash_thread",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Remove thread from Trash"
+          },
+          "inputSchema": {
+            "properties": {
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "mark_thread_spam",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Mark thread as Spam"
+          },
+          "inputSchema": {
+            "properties": {
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "unmark_thread_spam",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Unmark thread as Spam"
+          },
+          "inputSchema": {
+            "properties": {
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_labels",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List labels"
+          },
+          "inputSchema": {
+            "properties": {},
+            "type": "object"
+          }
+        },
+        {
+          "name": "label_message",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Add labels to message"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "labelIds"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_message_labels",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Modify message labels"
+          },
+          "inputSchema": {
+            "properties": {
+              "addLabelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "removeLabelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "unlabel_message",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Remove labels from message"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "labelIds"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "apply_sensitive_message_label",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Apply sensitive label (Trash or Spam) to message"
+          },
+          "inputSchema": {
+            "properties": {
+              "labelOption": {
+                "enum": [
+                  "LABEL_OPTION_UNSPECIFIED",
+                  "TRASH",
+                  "SPAM"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified label option.",
+                  "Trash label.",
+                  "Spam label."
+                ]
+              },
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "labelOption"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "trash_message",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Move message to Trash"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "untrash_message",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Remove message from Trash"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "mark_message_spam",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Mark message as Spam"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "unmark_message_spam",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Unmark message as Spam"
+          },
+          "inputSchema": {
+            "properties": {
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_label",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Create label"
+          },
+          "inputSchema": {
+            "$defs": {
+              "LabelColor": {
+                "properties": {
+                  "backgroundColor": {
+                    "deprecated": true,
+                    "type": "string"
+                  },
+                  "textColor": {
+                    "deprecated": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "autoCreateParentLabels": {
+                "type": "boolean"
+              },
+              "color": {
+                "$ref": "#/$defs/LabelColor",
+                "deprecated": true
+              },
+              "colorPreset": {
+                "enum": [
+                  "LABEL_COLOR_PRESET_UNSPECIFIED",
+                  "LABEL_COLOR_PRESET_BLACK",
+                  "LABEL_COLOR_PRESET_DARK_GRAY",
+                  "LABEL_COLOR_PRESET_GRAY",
+                  "LABEL_COLOR_PRESET_LIGHT_GRAY",
+                  "LABEL_COLOR_PRESET_WHITE",
+                  "LABEL_COLOR_PRESET_RED",
+                  "LABEL_COLOR_PRESET_ORANGE",
+                  "LABEL_COLOR_PRESET_YELLOW",
+                  "LABEL_COLOR_PRESET_GREEN",
+                  "LABEL_COLOR_PRESET_MINT",
+                  "LABEL_COLOR_PRESET_TEAL",
+                  "LABEL_COLOR_PRESET_BLUE",
+                  "LABEL_COLOR_PRESET_PURPLE",
+                  "LABEL_COLOR_PRESET_PINK",
+                  "LABEL_COLOR_PRESET_DARK_RED",
+                  "LABEL_COLOR_PRESET_DARK_ORANGE",
+                  "LABEL_COLOR_PRESET_DARK_GREEN",
+                  "LABEL_COLOR_PRESET_DARK_BLUE",
+                  "LABEL_COLOR_PRESET_DARK_PURPLE",
+                  "LABEL_COLOR_PRESET_DARK_PINK",
+                  "LABEL_COLOR_PRESET_BROWN"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default unspecified label color preset.",
+                  "Black label color tile (#000000 background with #ffffff text).",
+                  "Dark Gray label color tile (#434343 background with #ffffff text).",
+                  "Gray label color tile (#666666 background with #ffffff text).",
+                  "Light Gray label color tile (#cccccc background with #000000 text).",
+                  "White label color tile (#ffffff background with #000000 text).",
+                  "Red label color tile (#fb4c2f background with #ffffff text).",
+                  "Orange label color tile (#ffad47 background with #000000 text).",
+                  "Yellow label color tile (#fad165 background with #000000 text).",
+                  "Green label color tile (#16a765 background with #ffffff text).",
+                  "Mint label color tile (#43d692 background with #000000 text).",
+                  "Teal label color tile (#2da2bb background with #ffffff text).",
+                  "Blue label color tile (#4a86e8 background with #ffffff text).",
+                  "Purple label color tile (#a479e2 background with #ffffff text).",
+                  "Pink label color tile (#f691b2 background with #000000 text).",
+                  "Dark Red label color tile (#822111 background with #ffffff text).",
+                  "Dark Orange label color tile (#a46a21 background with #ffffff text).",
+                  "Dark Green label color tile (#076239 background with #ffffff text).",
+                  "Dark Blue label color tile (#1c4587 background with #ffffff text).",
+                  "Dark Purple label color tile (#41236d background with #ffffff text).",
+                  "Dark Pink label color tile (#83334c background with #ffffff text).",
+                  "Brown label color tile (#7a4706 background with #ffffff text)."
+                ]
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "labelListVisibility": {
+                "enum": [
+                  "LABEL_LIST_VISIBILITY_UNSPECIFIED",
+                  "LABEL_SHOW",
+                  "LABEL_SHOW_IF_UNREAD",
+                  "LABEL_HIDE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified label list visibility.",
+                  "Show the label in the label list.",
+                  "Show the label if there are any unread messages with that label.",
+                  "Do not show the label in the label list."
+                ]
+              },
+              "messageListVisibility": {
+                "enum": [
+                  "MESSAGE_LIST_VISIBILITY_UNSPECIFIED",
+                  "SHOW",
+                  "HIDE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified message list visibility.",
+                  "Show the label in the message list.",
+                  "Do not show the label in the message list."
+                ]
+              }
+            },
+            "required": [
+              "displayName"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_filter",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Create filter"
+          },
+          "inputSchema": {
+            "$defs": {
+              "FilterAction": {
+                "properties": {
+                  "addLabelIds": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "removeLabelIds": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "FilterCriteria": {
+                "properties": {
+                  "containWords": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "doesNotContainWords": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "hasAttachment": {
+                    "type": "boolean"
+                  },
+                  "query": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "sizeComparison": {
+                    "enum": [
+                      "SIZE_COMPARISON_UNSPECIFIED",
+                      "SMALLER",
+                      "LARGER"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "Defaults to UNSPECIFIED.",
+                      "The message size should be smaller than the `size` field.",
+                      "The message size should be larger than the `size` field."
+                    ]
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/FilterAction"
+              },
+              "criteria": {
+                "$ref": "#/$defs/FilterCriteria"
+              }
+            },
+            "required": [
+              "criteria",
+              "action"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_label",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Update label"
+          },
+          "inputSchema": {
+            "$defs": {
+              "LabelColor": {
+                "properties": {
+                  "backgroundColor": {
+                    "deprecated": true,
+                    "type": "string"
+                  },
+                  "textColor": {
+                    "deprecated": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "color": {
+                "$ref": "#/$defs/LabelColor",
+                "deprecated": true
+              },
+              "colorPreset": {
+                "enum": [
+                  "LABEL_COLOR_PRESET_UNSPECIFIED",
+                  "LABEL_COLOR_PRESET_BLACK",
+                  "LABEL_COLOR_PRESET_DARK_GRAY",
+                  "LABEL_COLOR_PRESET_GRAY",
+                  "LABEL_COLOR_PRESET_LIGHT_GRAY",
+                  "LABEL_COLOR_PRESET_WHITE",
+                  "LABEL_COLOR_PRESET_RED",
+                  "LABEL_COLOR_PRESET_ORANGE",
+                  "LABEL_COLOR_PRESET_YELLOW",
+                  "LABEL_COLOR_PRESET_GREEN",
+                  "LABEL_COLOR_PRESET_MINT",
+                  "LABEL_COLOR_PRESET_TEAL",
+                  "LABEL_COLOR_PRESET_BLUE",
+                  "LABEL_COLOR_PRESET_PURPLE",
+                  "LABEL_COLOR_PRESET_PINK",
+                  "LABEL_COLOR_PRESET_DARK_RED",
+                  "LABEL_COLOR_PRESET_DARK_ORANGE",
+                  "LABEL_COLOR_PRESET_DARK_GREEN",
+                  "LABEL_COLOR_PRESET_DARK_BLUE",
+                  "LABEL_COLOR_PRESET_DARK_PURPLE",
+                  "LABEL_COLOR_PRESET_DARK_PINK",
+                  "LABEL_COLOR_PRESET_BROWN"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default unspecified label color preset.",
+                  "Black label color tile (#000000 background with #ffffff text).",
+                  "Dark Gray label color tile (#434343 background with #ffffff text).",
+                  "Gray label color tile (#666666 background with #ffffff text).",
+                  "Light Gray label color tile (#cccccc background with #000000 text).",
+                  "White label color tile (#ffffff background with #000000 text).",
+                  "Red label color tile (#fb4c2f background with #ffffff text).",
+                  "Orange label color tile (#ffad47 background with #000000 text).",
+                  "Yellow label color tile (#fad165 background with #000000 text).",
+                  "Green label color tile (#16a765 background with #ffffff text).",
+                  "Mint label color tile (#43d692 background with #000000 text).",
+                  "Teal label color tile (#2da2bb background with #ffffff text).",
+                  "Blue label color tile (#4a86e8 background with #ffffff text).",
+                  "Purple label color tile (#a479e2 background with #ffffff text).",
+                  "Pink label color tile (#f691b2 background with #000000 text).",
+                  "Dark Red label color tile (#822111 background with #ffffff text).",
+                  "Dark Orange label color tile (#a46a21 background with #ffffff text).",
+                  "Dark Green label color tile (#076239 background with #ffffff text).",
+                  "Dark Blue label color tile (#1c4587 background with #ffffff text).",
+                  "Dark Purple label color tile (#41236d background with #ffffff text).",
+                  "Dark Pink label color tile (#83334c background with #ffffff text).",
+                  "Brown label color tile (#7a4706 background with #ffffff text)."
+                ]
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "labelId": {
+                "type": "string"
+              },
+              "labelListVisibility": {
+                "enum": [
+                  "LABEL_LIST_VISIBILITY_UNSPECIFIED",
+                  "LABEL_SHOW",
+                  "LABEL_SHOW_IF_UNREAD",
+                  "LABEL_HIDE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified label list visibility.",
+                  "Show the label in the label list.",
+                  "Show the label if there are any unread messages with that label.",
+                  "Do not show the label in the label list."
+                ]
+              },
+              "messageListVisibility": {
+                "enum": [
+                  "MESSAGE_LIST_VISIBILITY_UNSPECIFIED",
+                  "SHOW",
+                  "HIDE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified message list visibility.",
+                  "Show the label in the message list.",
+                  "Do not show the label in the message list."
+                ]
+              }
+            },
+            "required": [
+              "labelId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_filters",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List filters"
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "create_draft",
+        "create_filter",
+        "create_label",
+        "get_draft",
+        "get_message",
+        "get_thread",
+        "label_message",
+        "label_thread",
+        "list_drafts",
+        "list_filters",
+        "list_labels",
+        "mark_message_spam",
+        "mark_thread_spam",
+        "search_threads",
+        "trash_message",
+        "trash_thread",
+        "unlabel_message",
+        "unlabel_thread",
+        "unmark_message_spam",
+        "unmark_thread_spam",
+        "untrash_message",
+        "untrash_thread",
+        "update_draft",
+        "update_label",
+        "update_message_labels"
+      ]
+    },
+    "drive": {
+      "host": "drivemcp.googleapis.com",
+      "primaryUrl": "https://drivemcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://drivemcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 18,
+      "selfToolCount": 12,
+      "tools": [
+        {
+          "name": "add_comment_reply",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Add comment reply"
+          },
+          "inputSchema": {
+            "properties": {
+              "commentId": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "replyContent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId",
+              "commentId",
+              "replyContent"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "copy_file",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Copy file"
+          },
+          "inputSchema": {
+            "properties": {
+              "fileId": {
+                "type": "string"
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "pregeneratedId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_file",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Create file"
+          },
+          "inputSchema": {
+            "$defs": {
+              "AppProperty": {
+                "properties": {
+                  "isPublic": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "addAppProperties": {
+                "items": {
+                  "$ref": "#/$defs/AppProperty"
+                },
+                "type": "array"
+              },
+              "base64Content": {
+                "type": "string"
+              },
+              "content": {
+                "deprecated": true,
+                "type": "string"
+              },
+              "contentMimeType": {
+                "type": "string"
+              },
+              "disableConversionToGoogleType": {
+                "type": "boolean"
+              },
+              "inheritedPermissionsDisabled": {
+                "type": "boolean"
+              },
+              "mimeType": {
+                "deprecated": true,
+                "type": "string"
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "pregeneratedId": {
+                "type": "string"
+              },
+              "textContent": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "download_file_content",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Download file content"
+          },
+          "inputSchema": {
+            "properties": {
+              "exportMimeType": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "revisionId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_file_metadata",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get file metadata"
+          },
+          "inputSchema": {
+            "properties": {
+              "excludeContentSnippets": {
+                "type": "boolean"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "includeExternalityState": {
+                "type": "boolean"
+              },
+              "includeRichMetadata": {
+                "type": "boolean"
+              },
+              "snippetVerbosity": {
+                "enum": [
+                  "UNSPECIFIED",
+                  "BRIEF",
+                  "MEDIUM",
+                  "DETAILED",
+                  "MAX_ALLOWED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "",
+                  "Limits the returned snippet to about 1000 characters.",
+                  "Limits the returned snippet to about 2500 characters.",
+                  "Limits the returned snippet to about 5000 characters.",
+                  "The verbosity is greatly increased, limited by the overall response size."
+                ]
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_file_permissions",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get file permissions"
+          },
+          "inputSchema": {
+            "properties": {
+              "fileId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_shared_drive_metadata",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get shared drive metadata"
+          },
+          "inputSchema": {
+            "properties": {
+              "sharedDriveId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sharedDriveId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_file_revisions",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List file revisions"
+          },
+          "inputSchema": {
+            "properties": {
+              "fileId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_recent_files",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List recent files"
+          },
+          "inputSchema": {
+            "properties": {
+              "excludeContentSnippets": {
+                "type": "boolean"
+              },
+              "includeExternalityState": {
+                "type": "boolean"
+              },
+              "orderBy": {
+                "type": "string"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "snippetVerbosity": {
+                "enum": [
+                  "UNSPECIFIED",
+                  "BRIEF",
+                  "MEDIUM",
+                  "DETAILED",
+                  "MAX_ALLOWED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "",
+                  "Limits the returned snippet to about 1000 characters.",
+                  "Limits the returned snippet to about 2500 characters.",
+                  "Limits the returned snippet to about 5000 characters.",
+                  "The verbosity is greatly increased, limited by the overall response size."
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_shared_drives",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List shared drives"
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "read_file_content",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Read file content"
+          },
+          "inputSchema": {
+            "properties": {
+              "fileId": {
+                "type": "string"
+              },
+              "includeComments": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "request_access",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Request access"
+          },
+          "inputSchema": {
+            "properties": {
+              "emailMessage": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId",
+              "role"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "resolve_comment_thread",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Resolve comment thread"
+          },
+          "inputSchema": {
+            "properties": {
+              "commentId": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "operation": {
+                "enum": [
+                  "OPERATION_UNSPECIFIED",
+                  "RESOLVE",
+                  "REOPEN"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "",
+                  "",
+                  ""
+                ]
+              }
+            },
+            "required": [
+              "fileId",
+              "commentId",
+              "operation"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_files",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Search files"
+          },
+          "inputSchema": {
+            "properties": {
+              "excludeContentSnippets": {
+                "type": "boolean"
+              },
+              "includeExternalityState": {
+                "type": "boolean"
+              },
+              "includeRichMetadata": {
+                "type": "boolean"
+              },
+              "orderBy": {
+                "type": "string"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "snippetVerbosity": {
+                "enum": [
+                  "UNSPECIFIED",
+                  "BRIEF",
+                  "MEDIUM",
+                  "DETAILED",
+                  "MAX_ALLOWED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "",
+                  "Limits the returned snippet to about 1000 characters.",
+                  "Limits the returned snippet to about 2500 characters.",
+                  "Limits the returned snippet to about 5000 characters.",
+                  "The verbosity is greatly increased, limited by the overall response size."
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "share_file",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Share file"
+          },
+          "inputSchema": {
+            "properties": {
+              "chatSpaceId": {
+                "type": "string"
+              },
+              "emailAddress": {
+                "type": "string"
+              },
+              "expirationTime": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "permissionId": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId",
+              "role"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "trash_file",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Trash file"
+          },
+          "inputSchema": {
+            "properties": {
+              "fileId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_file",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Update file"
+          },
+          "inputSchema": {
+            "$defs": {
+              "AppProperty": {
+                "properties": {
+                  "isPublic": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "DownloadRestriction": {
+                "properties": {
+                  "restrictedReader": {
+                    "type": "boolean"
+                  },
+                  "restrictedWriter": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "downloadRestriction": {
+                "$ref": "#/$defs/DownloadRestriction"
+              },
+              "etag": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "folderColorRgb": {
+                "type": "string"
+              },
+              "inheritedPermissionsDisabled": {
+                "type": "boolean"
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "readOnly": {
+                "type": "boolean"
+              },
+              "readOnlyReason": {
+                "type": "string"
+              },
+              "removeAppProperties": {
+                "items": {
+                  "$ref": "#/$defs/AppProperty"
+                },
+                "type": "array"
+              },
+              "starred": {
+                "type": "boolean"
+              },
+              "title": {
+                "type": "string"
+              },
+              "upsertAppProperties": {
+                "items": {
+                  "$ref": "#/$defs/AppProperty"
+                },
+                "type": "array"
+              },
+              "writersCanShare": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "upload_file_revision",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Upload file revision"
+          },
+          "inputSchema": {
+            "properties": {
+              "base64Content": {
+                "type": "string"
+              },
+              "contentMimeType": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              },
+              "fileId": {
+                "type": "string"
+              },
+              "textContent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileId"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "copy_file",
+        "create_file",
+        "download_file_content",
+        "get_file_metadata",
+        "get_file_permissions",
+        "get_shared_drive_metadata",
+        "list_file_revisions",
+        "list_recent_files",
+        "read_file_content",
+        "search_files",
+        "trash_file",
+        "update_file"
+      ]
+    },
+    "docs": {
+      "host": "docsmcp.googleapis.com",
+      "primaryUrl": "https://docsmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://docsmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 2,
+      "selfToolCount": 2,
+      "tools": [
+        {
+          "name": "read_doc",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Reads a document."
+          },
+          "inputSchema": {
+            "properties": {
+              "commentsIncluded": {
+                "type": "boolean"
+              },
+              "documentId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "documentId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_doc",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Update document content"
+          },
+          "inputSchema": {
+            "$defs": {
+              "WriteControl": {
+                "properties": {
+                  "requiredRevisionId": {
+                    "type": "string"
+                  },
+                  "targetRevisionId": {
+                    "type": "string"
+                  },
+                  "writeMode": {
+                    "enum": [
+                      "WRITE_MODE_UNSPECIFIED",
+                      "EDIT",
+                      "SUGGEST"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "The default write mode. A request without a write mode specified is treated as `EDIT`.",
+                      "Changes are applied directly to the document.",
+                      "Changes are made as suggestions."
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "documentId": {
+                "type": "string"
+              },
+              "requests": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "writeControl": {
+                "$ref": "#/$defs/WriteControl"
+              }
+            },
+            "required": [
+              "documentId"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "read_doc",
+        "update_doc"
+      ]
+    },
+    "sheets": {
+      "host": "sheetsmcp.googleapis.com",
+      "primaryUrl": "https://sheetsmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://sheetsmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 9,
+      "selfToolCount": 9,
+      "tools": [
+        {
+          "name": "get_values",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Returns a range of values from a spreadsheet."
+          },
+          "inputSchema": {
+            "properties": {
+              "range": {
+                "type": "string"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "range"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_spreadsheet",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Retrieves spreadsheet metadata and structure."
+          },
+          "inputSchema": {
+            "properties": {
+              "commentsIncluded": {
+                "type": "boolean"
+              },
+              "fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "includeGridData": {
+                "type": "boolean"
+              },
+              "ranges": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "spreadsheetId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_spreadsheet",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Update spreadsheet content"
+          },
+          "inputSchema": {
+            "$defs": {
+              "WriteControl": {
+                "properties": {
+                  "requiredRevisionId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "requests": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              },
+              "writeControl": {
+                "$ref": "#/$defs/WriteControl"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "requests"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_values",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Update values in a range."
+          },
+          "inputSchema": {
+            "properties": {
+              "range": {
+                "type": "string"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "range",
+              "values"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_formulas",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Update formulas in a range."
+          },
+          "inputSchema": {
+            "properties": {
+              "formulas": {
+                "items": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "range": {
+                "type": "string"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "range",
+              "formulas"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "insert_dimension",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Insert rows or columns."
+          },
+          "inputSchema": {
+            "properties": {
+              "dimension": {
+                "enum": [
+                  "DIMENSION_UNSPECIFIED",
+                  "COLUMNS",
+                  "ROWS"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "The default value, do not use.",
+                  "Operates on the columns of a sheet.",
+                  "Operates on the rows of a sheet."
+                ]
+              },
+              "endIndex": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "inheritFromBefore": {
+                "type": "boolean"
+              },
+              "sheetId": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              },
+              "startIndex": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "sheetId",
+              "dimension",
+              "startIndex",
+              "endIndex"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "copy_sheet_to_another_spreadsheet",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Copy sheet to another spreadsheet."
+          },
+          "inputSchema": {
+            "properties": {
+              "destinationSpreadsheetId": {
+                "type": "string"
+              },
+              "sheetId": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "sheetId",
+              "destinationSpreadsheetId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "batch_clear_values",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Clear values in one or more ranges."
+          },
+          "inputSchema": {
+            "properties": {
+              "ranges": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "ranges"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "append_values",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Append values to a spreadsheet."
+          },
+          "inputSchema": {
+            "properties": {
+              "range": {
+                "type": "string"
+              },
+              "spreadsheetId": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "items": {},
+                  "type": "array"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "spreadsheetId",
+              "range",
+              "values"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "append_values",
+        "batch_clear_values",
+        "copy_sheet_to_another_spreadsheet",
+        "get_spreadsheet",
+        "get_values",
+        "insert_dimension",
+        "update_formulas",
+        "update_spreadsheet",
+        "update_values"
+      ]
+    },
+    "slides": {
+      "host": "slidesmcp.googleapis.com",
+      "primaryUrl": "https://slidesmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://slidesmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 4,
+      "selfToolCount": 4,
+      "tools": [
+        {
+          "name": "read_presentation",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Google Slides: Read Presentation"
+          },
+          "inputSchema": {
+            "properties": {
+              "commentsIncluded": {
+                "type": "boolean"
+              },
+              "fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "presentationId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "presentationId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "read_slide_page",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Google Slides: Read Slide Page"
+          },
+          "inputSchema": {
+            "properties": {
+              "commentsIncluded": {
+                "type": "boolean"
+              },
+              "fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "pageId": {
+                "type": "string"
+              },
+              "presentationId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "presentationId",
+              "pageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "read_slide_page_thumbnail",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true,
+            "title": "Google Slides: Read Slide Page Thumbnail"
+          },
+          "inputSchema": {
+            "$defs": {
+              "ThumbnailProperties": {
+                "properties": {
+                  "mimeType": {
+                    "enum": [
+                      "MIME_TYPE_UNSPECIFIED",
+                      "PNG"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "The unspecified mime type.",
+                      "PNG mime type."
+                    ]
+                  },
+                  "thumbnailSize": {
+                    "enum": [
+                      "THUMBNAIL_SIZE_UNSPECIFIED",
+                      "LARGE",
+                      "MEDIUM",
+                      "SMALL",
+                      "WIDTH2000_PX"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "The default thumbnail image size. The unspecified thumbnail size implies that the server chooses the size of the image in a way that might vary in the future.",
+                      "The thumbnail image width of 1600px.",
+                      "The thumbnail image width of 800px.",
+                      "The thumbnail image width of 200px.",
+                      "The thumbnail image width of 2000px."
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "pageId": {
+                "type": "string"
+              },
+              "presentationId": {
+                "type": "string"
+              },
+              "thumbnailProperties": {
+                "$ref": "#/$defs/ThumbnailProperties"
+              }
+            },
+            "required": [
+              "presentationId",
+              "pageId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_presentation",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Google Slides: Update Presentation"
+          },
+          "inputSchema": {
+            "$defs": {
+              "WriteControl": {
+                "properties": {
+                  "requiredRevisionId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "presentationId": {
+                "type": "string"
+              },
+              "requests": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "writeControl": {
+                "$ref": "#/$defs/WriteControl"
+              }
+            },
+            "required": [
+              "presentationId",
+              "requests"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "read_presentation",
+        "read_slide_page",
+        "read_slide_page_thumbnail",
+        "update_presentation"
+      ]
+    },
+    "calendar": {
+      "host": "calendarmcp.googleapis.com",
+      "primaryUrl": "https://calendarmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://calendarmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 9,
+      "selfToolCount": 8,
+      "tools": [
+        {
+          "name": "list_events",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Lists calendar events in a given calendar."
+          },
+          "inputSchema": {
+            "properties": {
+              "calendarId": {
+                "type": "string"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "eventType": {
+                "items": {
+                  "enum": [
+                    "EVENT_TYPE_UNSPECIFIED",
+                    "DEFAULT",
+                    "OUT_OF_OFFICE",
+                    "FOCUS_TIME",
+                    "WORKING_LOCATION",
+                    "BIRTHDAY",
+                    "FROM_GMAIL"
+                  ],
+                  "type": "string",
+                  "x-google-enum-descriptions": [
+                    "Treated as `DEFAULT`.",
+                    "Regular event. Default value.",
+                    "Out-of-office event. Out-of-office events cannot be all-day.",
+                    "Focus-time event. Focus-time events cannot be all-day.",
+                    "Working location event.",
+                    "Special all-day event with an annual recurrence.",
+                    "Event from Gmail. This type of event cannot be created."
+                  ]
+                },
+                "type": "array"
+              },
+              "eventTypeFilter": {
+                "deprecated": true,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "fullText": {
+                "type": "string"
+              },
+              "orderBy": {
+                "type": "string"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_event",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Returns a single event on the specified calendar."
+          },
+          "inputSchema": {
+            "properties": {
+              "calendarId": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "eventId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_calendars",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Returns the calendars this user owns or has subscribed to (their calendar list)."
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "suggest_time",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Suggests time periods across one or more calendars."
+          },
+          "inputSchema": {
+            "$defs": {
+              "Preferences": {
+                "properties": {
+                  "endHour": {
+                    "type": "string"
+                  },
+                  "excludeWeekends": {
+                    "type": "boolean"
+                  },
+                  "pageSize": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "startHour": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attendeeEmails": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "durationMinutes": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "preferences": {
+                "$ref": "#/$defs/Preferences"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "attendeeEmails",
+              "startTime",
+              "endTime"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_event",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Creates a calendar event."
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "fileUrl": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileUrl"
+                ],
+                "type": "object"
+              },
+              "Attendee": {
+                "properties": {
+                  "additionalGuests": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "comment": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "optionalAttendee": {
+                    "type": "boolean"
+                  },
+                  "organizer": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  },
+                  "resource": {
+                    "type": "boolean"
+                  },
+                  "responseStatus": {
+                    "type": "string"
+                  },
+                  "self": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "type": "object"
+              },
+              "GuestPermissions": {
+                "properties": {
+                  "guestsCanInviteOthers": {
+                    "type": "boolean"
+                  },
+                  "guestsCanModify": {
+                    "type": "boolean"
+                  },
+                  "guestsCanSeeGuests": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "OfficeLocationDetails": {
+                "properties": {
+                  "buildingId": {
+                    "type": "string"
+                  },
+                  "deskId": {
+                    "type": "string"
+                  },
+                  "floorId": {
+                    "type": "string"
+                  },
+                  "floorSectionId": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "Reminder": {
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "format": "int32",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "method",
+                  "minutes"
+                ],
+                "type": "object"
+              },
+              "WorkingLocationProperties": {
+                "properties": {
+                  "customLocationLabel": {
+                    "type": "string"
+                  },
+                  "officeLocation": {
+                    "$ref": "#/$defs/OfficeLocationDetails"
+                  },
+                  "timeZone": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "WORKING_LOCATION_TYPE_UNSPECIFIED",
+                      "HOME_OFFICE",
+                      "CUSTOM_LOCATION",
+                      "OFFICE_LOCATION"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "Unspecified working location type. Will be treated as `HOME_OFFICE`.",
+                      "Home office.",
+                      "Custom location.",
+                      "Office location."
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "addGoogleMeetUrl": {
+                "type": "boolean"
+              },
+              "allDay": {
+                "type": "boolean"
+              },
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "attendeeEmails": {
+                "deprecated": true,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "attendees": {
+                "items": {
+                  "$ref": "#/$defs/Attendee"
+                },
+                "type": "array"
+              },
+              "availability": {
+                "enum": [
+                  "AVAILABILITY_UNSPECIFIED",
+                  "AVAILABILITY_BUSY",
+                  "AVAILABILITY_FREE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. Treated as `BUSY`.",
+                  "Blocks time on calendar.",
+                  "Does not block time."
+                ]
+              },
+              "calendarId": {
+                "type": "string"
+              },
+              "colorId": {
+                "type": "string"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "eventType": {
+                "enum": [
+                  "EVENT_TYPE_UNSPECIFIED",
+                  "DEFAULT",
+                  "OUT_OF_OFFICE",
+                  "FOCUS_TIME",
+                  "WORKING_LOCATION",
+                  "BIRTHDAY",
+                  "FROM_GMAIL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Treated as `DEFAULT`.",
+                  "Regular event. Default value.",
+                  "Out-of-office event. Out-of-office events cannot be all-day.",
+                  "Focus-time event. Focus-time events cannot be all-day.",
+                  "Working location event.",
+                  "Special all-day event with an annual recurrence.",
+                  "Event from Gmail. This type of event cannot be created."
+                ]
+              },
+              "googleMeetUrl": {
+                "type": "string"
+              },
+              "guestPermissions": {
+                "$ref": "#/$defs/GuestPermissions"
+              },
+              "location": {
+                "type": "string"
+              },
+              "notificationLevel": {
+                "enum": [
+                  "NOTIFICATION_LEVEL_UNSPECIFIED",
+                  "NONE",
+                  "EXTERNAL_ONLY",
+                  "ALL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. The effective notification level depends on the action.",
+                  "No notifications.",
+                  "External attendees only.",
+                  "All attendees."
+                ]
+              },
+              "overrideReminders": {
+                "items": {
+                  "$ref": "#/$defs/Reminder"
+                },
+                "type": "array"
+              },
+              "recurrenceData": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              },
+              "useDefaultReminders": {
+                "type": "boolean"
+              },
+              "visibility": {
+                "type": "string"
+              },
+              "workingLocationProperties": {
+                "$ref": "#/$defs/WorkingLocationProperties"
+              }
+            },
+            "required": [
+              "summary",
+              "startTime",
+              "endTime"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_event",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Updates a calendar event."
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "fileUrl": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileUrl"
+                ],
+                "type": "object"
+              },
+              "Attendee": {
+                "properties": {
+                  "additionalGuests": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "comment": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "optionalAttendee": {
+                    "type": "boolean"
+                  },
+                  "organizer": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  },
+                  "resource": {
+                    "type": "boolean"
+                  },
+                  "responseStatus": {
+                    "type": "string"
+                  },
+                  "self": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "type": "object"
+              },
+              "GuestPermissions": {
+                "properties": {
+                  "guestsCanInviteOthers": {
+                    "type": "boolean"
+                  },
+                  "guestsCanModify": {
+                    "type": "boolean"
+                  },
+                  "guestsCanSeeGuests": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "Reminder": {
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "format": "int32",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "method",
+                  "minutes"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "addGoogleMeetUrl": {
+                "type": "boolean"
+              },
+              "addedAttachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "addedAttendeeEmails": {
+                "deprecated": true,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "addedAttendees": {
+                "items": {
+                  "$ref": "#/$defs/Attendee"
+                },
+                "type": "array"
+              },
+              "allDay": {
+                "type": "boolean"
+              },
+              "availability": {
+                "enum": [
+                  "AVAILABILITY_UNSPECIFIED",
+                  "AVAILABILITY_BUSY",
+                  "AVAILABILITY_FREE"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. Treated as `BUSY`.",
+                  "Blocks time on calendar.",
+                  "Does not block time."
+                ]
+              },
+              "calendarId": {
+                "type": "string"
+              },
+              "colorId": {
+                "type": "string"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "googleMeetUrl": {
+                "type": "string"
+              },
+              "guestPermissions": {
+                "$ref": "#/$defs/GuestPermissions"
+              },
+              "location": {
+                "type": "string"
+              },
+              "notificationLevel": {
+                "enum": [
+                  "NOTIFICATION_LEVEL_UNSPECIFIED",
+                  "NONE",
+                  "EXTERNAL_ONLY",
+                  "ALL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. The effective notification level depends on the action.",
+                  "No notifications.",
+                  "External attendees only.",
+                  "All attendees."
+                ]
+              },
+              "overrideReminders": {
+                "items": {
+                  "$ref": "#/$defs/Reminder"
+                },
+                "type": "array"
+              },
+              "removedAttachmentFileUrls": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "removedAttendeeEmails": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              },
+              "useDefaultReminders": {
+                "type": "boolean"
+              },
+              "visibility": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "eventId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "delete_event",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Deletes a calendar event."
+          },
+          "inputSchema": {
+            "properties": {
+              "calendarId": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "notificationLevel": {
+                "enum": [
+                  "NOTIFICATION_LEVEL_UNSPECIFIED",
+                  "NONE",
+                  "EXTERNAL_ONLY",
+                  "ALL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. The effective notification level depends on the action.",
+                  "No notifications.",
+                  "External attendees only.",
+                  "All attendees."
+                ]
+              }
+            },
+            "required": [
+              "eventId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "respond_to_event",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Responds to an event."
+          },
+          "inputSchema": {
+            "properties": {
+              "calendarId": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "notificationLevel": {
+                "enum": [
+                  "NOTIFICATION_LEVEL_UNSPECIFIED",
+                  "NONE",
+                  "EXTERNAL_ONLY",
+                  "ALL"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default. The effective notification level depends on the action.",
+                  "No notifications.",
+                  "External attendees only.",
+                  "All attendees."
+                ]
+              },
+              "responseComment": {
+                "type": "string"
+              },
+              "responseStatus": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "eventId",
+              "responseStatus"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_events",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Searches for events on the user's primary calendar."
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "create_event",
+        "get_event",
+        "list_calendars",
+        "list_events",
+        "respond_to_event",
+        "search_events",
+        "suggest_time",
+        "update_event"
+      ]
+    },
+    "chat": {
+      "host": "chatmcp.googleapis.com",
+      "primaryUrl": "https://chatmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://chatmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 14,
+      "selfToolCount": 8,
+      "tools": [
+        {
+          "name": "list_messages",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversationId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_messages",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "$defs": {
+              "SearchParameters": {
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  },
+                  "conversationTypes": {
+                    "items": {
+                      "enum": [
+                        "CONVERSATION_TYPE_UNSPECIFIED",
+                        "NAMED_SPACE",
+                        "GROUP_CHAT",
+                        "DIRECT_MESSAGE"
+                      ],
+                      "type": "string",
+                      "x-google-enum-descriptions": [
+                        "Unspecified.",
+                        "A named space.",
+                        "A group chat between 3 or more people.",
+                        "A direct message between two humans, or a human and a Chat app."
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "hasAttachment": {
+                    "type": "boolean"
+                  },
+                  "hasLink": {
+                    "type": "boolean"
+                  },
+                  "isUnread": {
+                    "type": "boolean"
+                  },
+                  "keywords": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "mentionsMe": {
+                    "type": "boolean"
+                  },
+                  "sender": {
+                    "type": "string"
+                  },
+                  "spaceDisplayNames": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "startTime": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "searchParameters": {
+                "$ref": "#/$defs/SearchParameters"
+              }
+            },
+            "required": [
+              "searchParameters"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_conversations",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "properties": {
+              "discoverableSpaces": {
+                "type": "boolean"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "participants": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "pendingInvites": {
+                "type": "boolean"
+              },
+              "spaceNameQuery": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "send_message",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Sends a Google Chat message to a conversation"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Citation": {
+                "properties": {
+                  "citedSources": {
+                    "items": {
+                      "$ref": "#/$defs/CitedSource"
+                    },
+                    "type": "array"
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "citedSources"
+                ],
+                "type": "object"
+              },
+              "CitedSource": {
+                "properties": {
+                  "footer": {
+                    "type": "string"
+                  },
+                  "imageUrl": {
+                    "type": "string"
+                  },
+                  "snippet": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "url"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "cards": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "footerCitedSources": {
+                "items": {
+                  "$ref": "#/$defs/CitedSource"
+                },
+                "type": "array"
+              },
+              "inlineCitations": {
+                "items": {
+                  "$ref": "#/$defs/Citation"
+                },
+                "type": "array"
+              },
+              "messageText": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversationId",
+              "messageText"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_conversation",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Creates a Google Chat conversation"
+          },
+          "inputSchema": {
+            "properties": {
+              "displayName": {
+                "type": "string"
+              },
+              "externalUserAllowed": {
+                "type": "boolean"
+              },
+              "historyOn": {
+                "type": "boolean"
+              },
+              "members": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "add_reaction",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": false,
+            "title": "Adds a reaction to a Google Chat message"
+          },
+          "inputSchema": {
+            "properties": {
+              "emoji": {
+                "type": "string"
+              },
+              "messageId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "emoji"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_memberships",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Lists memberships in a Google Chat conversation"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "includeGroups": {
+                "type": "boolean"
+              },
+              "membershipFilter": {
+                "enum": [
+                  "MEMBERSHIP_FILTER_UNSPECIFIED",
+                  "JOINED_ONLY",
+                  "JOINED_AND_INVITED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Default value. If unspecified, returns only JOINED memberships.",
+                  "Returns only JOINED memberships.",
+                  "Returns JOINED and INVITED memberships."
+                ]
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversationId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "add_membership",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Adds a membership to a Google Chat conversation"
+          },
+          "inputSchema": {
+            "properties": {
+              "appId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "groupEmail": {
+                "type": "string"
+              },
+              "memberEmail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversationId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_membership",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Updates a membership in a Google Chat conversation"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "memberEmail": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "ROLE_UNSPECIFIED",
+                  "MEMBER",
+                  "MANAGER",
+                  "ASSISTANT_MANAGER"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified.",
+                  "The user is a member of the space.",
+                  "A space owner. In the Google Chat UI, this role is called \"Space Owner\" (full administrative permissions, including deleting the space). Do NOT use when a user asks to make someone a \"manager\"; use ASSISTANT_MANAGER.",
+                  "A space manager. In the Google Chat UI, this role is called \"Space Manager\". Use this when a user asks to make someone a \"manager\" or \"space manager\"."
+                ]
+              }
+            },
+            "required": [
+              "conversationId",
+              "memberEmail"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "remove_membership",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Removes a membership from a Google Chat conversation"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "memberEmail": {
+                "type": "string"
+              },
+              "memberId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversationId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "mark_as_read",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Marks conversations and threads as read"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "threadIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "mark_as_unread",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Mark a conversation or thread as unread"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "lastReadTime": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "lastReadTime"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_notification_settings",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Update Space Notification Settings"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "followState": {
+                "enum": [
+                  "FOLLOW_STATE_UNSPECIFIED",
+                  "FOLLOWED",
+                  "NOT_FOLLOWED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified follow state.",
+                  "The user follows the thread and receives notifications for new replies.",
+                  "The user does not follow the thread and does not receive notifications for new replies."
+                ]
+              },
+              "muteSetting": {
+                "enum": [
+                  "MUTE_SETTING_UNSPECIFIED",
+                  "UNMUTED",
+                  "MUTED"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified mute setting.",
+                  "The conversation is unmuted.",
+                  "The conversation is muted."
+                ]
+              },
+              "notificationSetting": {
+                "enum": [
+                  "NOTIFICATION_SETTING_UNSPECIFIED",
+                  "ALL",
+                  "MAIN_CONVERSATIONS",
+                  "FOR_YOU",
+                  "OFF"
+                ],
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified notification setting.",
+                  "The user receives notifications for all messages in the conversation.",
+                  "The user receives notifications for main conversations only.",
+                  "The user receives notifications for mentions, @all, and followed threads.",
+                  "The user receives no notifications for messages in the conversation."
+                ]
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_notification_settings",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get Space Notification Settings"
+          },
+          "inputSchema": {
+            "properties": {
+              "conversationId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "get_notification_settings",
+        "list_memberships",
+        "list_messages",
+        "mark_as_read",
+        "mark_as_unread",
+        "search_conversations",
+        "search_messages",
+        "update_notification_settings"
+      ]
+    },
+    "tasks": {
+      "host": "tasksmcp.googleapis.com",
+      "primaryUrl": "https://tasksmcp.googleapis.com/mcp/v1",
+      "selfUrl": "https://tasksmcp.googleapis.com/mcp/v1self",
+      "primaryToolCount": 12,
+      "selfToolCount": 11,
+      "tools": [
+        {
+          "name": "list_task_lists",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List task lists"
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "list_tasks",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "List tasks"
+          },
+          "inputSchema": {
+            "$defs": {
+              "TaskFilter": {
+                "properties": {
+                  "includeDeleted": {
+                    "type": "boolean"
+                  },
+                  "starred": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "enum": [
+                      "STATE_UNSPECIFIED",
+                      "UNCOMPLETED",
+                      "COMPLETED",
+                      "ALL"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "Unspecified state. Invalid; omit state to use the default.",
+                      "Uncompleted (open) tasks. Use when answering \"What do I still need to do?\". Cannot be combined with a `COMPLETED_TIME` time filter.",
+                      "Completed tasks. Use when answering \"What did I accomplish?\".",
+                      "Both completed and uncompleted tasks. Use when the completion state doesn't matter (for example, \"What was scheduled for last Monday?\")."
+                    ]
+                  },
+                  "taskListId": {
+                    "type": "string"
+                  },
+                  "timeFilter": {
+                    "$ref": "#/$defs/TimeFilter"
+                  }
+                },
+                "type": "object"
+              },
+              "TimeFilter": {
+                "properties": {
+                  "endDate": {
+                    "type": "string"
+                  },
+                  "property": {
+                    "enum": [
+                      "PROPERTY_UNSPECIFIED",
+                      "SCHEDULED_TIME",
+                      "COMPLETED_TIME"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "Unspecified property. Invalid; a property must be specified.",
+                      "The day the task is scheduled for (`scheduledDate`). Use when searching for tasks scheduled for a specific date or date range (such as today or next week).",
+                      "The day the task was completed. Use when searching for tasks completed within a timeframe (for example, finished yesterday or this month)."
+                    ]
+                  },
+                  "startDate": {
+                    "type": "string"
+                  },
+                  "timeZone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "property"
+                ],
+                "type": "object"
+              }
+            },
+            "properties": {
+              "filter": {
+                "$ref": "#/$defs/TaskFilter"
+              },
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Get task"
+          },
+          "inputSchema": {
+            "properties": {
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Create task"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "attachmentId": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "chatMessageAttachment": {
+                    "$ref": "#/$defs/ChatMessageAttachment",
+                    "readOnly": true
+                  },
+                  "driveAttachment": {
+                    "$ref": "#/$defs/DriveAttachment"
+                  },
+                  "emailAttachment": {
+                    "$ref": "#/$defs/EmailAttachment"
+                  },
+                  "keepNoteAttachment": {
+                    "$ref": "#/$defs/KeepNoteAttachment",
+                    "readOnly": true
+                  },
+                  "source": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "ChatMessageAttachment": {
+                "properties": {
+                  "messageUrl": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "DailySchedule": {
+                "properties": {},
+                "type": "object"
+              },
+              "DriveAttachment": {
+                "properties": {
+                  "fileUrl": {
+                    "type": "string"
+                  },
+                  "mimeType": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileUrl"
+                ],
+                "type": "object"
+              },
+              "EmailAttachment": {
+                "properties": {
+                  "emailUrl": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "emailUrl"
+                ],
+                "type": "object"
+              },
+              "KeepNoteAttachment": {
+                "properties": {
+                  "noteUrl": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "MonthlyDayOfWeek": {
+                "properties": {
+                  "dayOfWeek": {
+                    "enum": [
+                      "DAY_OF_WEEK_UNSPECIFIED",
+                      "MONDAY",
+                      "TUESDAY",
+                      "WEDNESDAY",
+                      "THURSDAY",
+                      "FRIDAY",
+                      "SATURDAY",
+                      "SUNDAY"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "The day of the week is unspecified.",
+                      "Monday",
+                      "Tuesday",
+                      "Wednesday",
+                      "Thursday",
+                      "Friday",
+                      "Saturday",
+                      "Sunday"
+                    ]
+                  },
+                  "weekNumber": {
+                    "format": "int32",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weekNumber",
+                  "dayOfWeek"
+                ],
+                "type": "object"
+              },
+              "MonthlySchedule": {
+                "properties": {
+                  "dayOfMonth": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "monthlyDayOfWeek": {
+                    "$ref": "#/$defs/MonthlyDayOfWeek"
+                  }
+                },
+                "type": "object"
+              },
+              "RecurrenceRule": {
+                "properties": {
+                  "countLimit": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "dailySchedule": {
+                    "$ref": "#/$defs/DailySchedule"
+                  },
+                  "endDate": {
+                    "type": "string"
+                  },
+                  "interval": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "monthlySchedule": {
+                    "$ref": "#/$defs/MonthlySchedule"
+                  },
+                  "weeklySchedule": {
+                    "$ref": "#/$defs/WeeklySchedule"
+                  },
+                  "yearlySchedule": {
+                    "$ref": "#/$defs/YearlySchedule"
+                  }
+                },
+                "type": "object"
+              },
+              "WeeklySchedule": {
+                "properties": {
+                  "daysOfWeek": {
+                    "items": {
+                      "enum": [
+                        "DAY_OF_WEEK_UNSPECIFIED",
+                        "MONDAY",
+                        "TUESDAY",
+                        "WEDNESDAY",
+                        "THURSDAY",
+                        "FRIDAY",
+                        "SATURDAY",
+                        "SUNDAY"
+                      ],
+                      "type": "string",
+                      "x-google-enum-descriptions": [
+                        "The day of the week is unspecified.",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday"
+                      ]
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "daysOfWeek"
+                ],
+                "type": "object"
+              },
+              "YearlySchedule": {
+                "properties": {},
+                "type": "object"
+              }
+            },
+            "properties": {
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "deadlineDate": {
+                "type": "string"
+              },
+              "precedingTaskId": {
+                "type": "string"
+              },
+              "recurrenceRule": {
+                "$ref": "#/$defs/RecurrenceRule"
+              },
+              "scheduledDate": {
+                "type": "string"
+              },
+              "scheduledTime": {
+                "type": "string"
+              },
+              "starred": {
+                "type": "boolean"
+              },
+              "taskListId": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Update task"
+          },
+          "inputSchema": {
+            "$defs": {
+              "Attachment": {
+                "properties": {
+                  "attachmentId": {
+                    "readOnly": true,
+                    "type": "string"
+                  },
+                  "chatMessageAttachment": {
+                    "$ref": "#/$defs/ChatMessageAttachment",
+                    "readOnly": true
+                  },
+                  "driveAttachment": {
+                    "$ref": "#/$defs/DriveAttachment"
+                  },
+                  "emailAttachment": {
+                    "$ref": "#/$defs/EmailAttachment"
+                  },
+                  "keepNoteAttachment": {
+                    "$ref": "#/$defs/KeepNoteAttachment",
+                    "readOnly": true
+                  },
+                  "source": {
+                    "readOnly": true,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "ChatMessageAttachment": {
+                "properties": {
+                  "messageUrl": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "DailySchedule": {
+                "properties": {},
+                "type": "object"
+              },
+              "DriveAttachment": {
+                "properties": {
+                  "fileUrl": {
+                    "type": "string"
+                  },
+                  "mimeType": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileUrl"
+                ],
+                "type": "object"
+              },
+              "EmailAttachment": {
+                "properties": {
+                  "emailUrl": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "emailUrl"
+                ],
+                "type": "object"
+              },
+              "KeepNoteAttachment": {
+                "properties": {
+                  "noteUrl": {
+                    "readOnly": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "MonthlyDayOfWeek": {
+                "properties": {
+                  "dayOfWeek": {
+                    "enum": [
+                      "DAY_OF_WEEK_UNSPECIFIED",
+                      "MONDAY",
+                      "TUESDAY",
+                      "WEDNESDAY",
+                      "THURSDAY",
+                      "FRIDAY",
+                      "SATURDAY",
+                      "SUNDAY"
+                    ],
+                    "type": "string",
+                    "x-google-enum-descriptions": [
+                      "The day of the week is unspecified.",
+                      "Monday",
+                      "Tuesday",
+                      "Wednesday",
+                      "Thursday",
+                      "Friday",
+                      "Saturday",
+                      "Sunday"
+                    ]
+                  },
+                  "weekNumber": {
+                    "format": "int32",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weekNumber",
+                  "dayOfWeek"
+                ],
+                "type": "object"
+              },
+              "MonthlySchedule": {
+                "properties": {
+                  "dayOfMonth": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "monthlyDayOfWeek": {
+                    "$ref": "#/$defs/MonthlyDayOfWeek"
+                  }
+                },
+                "type": "object"
+              },
+              "RecurrenceRule": {
+                "properties": {
+                  "countLimit": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "dailySchedule": {
+                    "$ref": "#/$defs/DailySchedule"
+                  },
+                  "endDate": {
+                    "type": "string"
+                  },
+                  "interval": {
+                    "format": "int32",
+                    "type": "integer"
+                  },
+                  "monthlySchedule": {
+                    "$ref": "#/$defs/MonthlySchedule"
+                  },
+                  "weeklySchedule": {
+                    "$ref": "#/$defs/WeeklySchedule"
+                  },
+                  "yearlySchedule": {
+                    "$ref": "#/$defs/YearlySchedule"
+                  }
+                },
+                "type": "object"
+              },
+              "WeeklySchedule": {
+                "properties": {
+                  "daysOfWeek": {
+                    "items": {
+                      "enum": [
+                        "DAY_OF_WEEK_UNSPECIFIED",
+                        "MONDAY",
+                        "TUESDAY",
+                        "WEDNESDAY",
+                        "THURSDAY",
+                        "FRIDAY",
+                        "SATURDAY",
+                        "SUNDAY"
+                      ],
+                      "type": "string",
+                      "x-google-enum-descriptions": [
+                        "The day of the week is unspecified.",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday"
+                      ]
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "daysOfWeek"
+                ],
+                "type": "object"
+              },
+              "YearlySchedule": {
+                "properties": {},
+                "type": "object"
+              }
+            },
+            "properties": {
+              "addedAttachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "type": "array"
+              },
+              "deadlineDate": {
+                "type": "string"
+              },
+              "recurrenceRule": {
+                "$ref": "#/$defs/RecurrenceRule"
+              },
+              "removedAttachmentIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "scheduledDate": {
+                "type": "string"
+              },
+              "scheduledTime": {
+                "type": "string"
+              },
+              "starred": {
+                "type": "boolean"
+              },
+              "taskId": {
+                "type": "string"
+              },
+              "timeZone": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "updateSeries": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "delete_task",
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Delete task"
+          },
+          "inputSchema": {
+            "properties": {
+              "deleteSeries": {
+                "type": "boolean"
+              },
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "undelete_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Restore deleted task"
+          },
+          "inputSchema": {
+            "properties": {
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "move_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Move task"
+          },
+          "inputSchema": {
+            "properties": {
+              "destinationTaskListId": {
+                "type": "string"
+              },
+              "precedingTaskId": {
+                "type": "string"
+              },
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "complete_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Complete task"
+          },
+          "inputSchema": {
+            "properties": {
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "uncomplete_task",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Uncomplete task"
+          },
+          "inputSchema": {
+            "properties": {
+              "taskId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskId"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "create_task_list",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Create task list"
+          },
+          "inputSchema": {
+            "properties": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "name": "update_task_list",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Update task list"
+          },
+          "inputSchema": {
+            "properties": {
+              "taskListId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taskListId",
+              "title"
+            ],
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": [
+        "complete_task",
+        "create_task",
+        "create_task_list",
+        "get_task",
+        "list_task_lists",
+        "list_tasks",
+        "move_task",
+        "uncomplete_task",
+        "undelete_task",
+        "update_task",
+        "update_task_list"
+      ]
+    },
+    "people": {
+      "host": "people.googleapis.com",
+      "primaryUrl": "https://people.googleapis.com/mcp/v1",
+      "selfUrl": null,
+      "primaryToolCount": 3,
+      "selfToolCount": 0,
+      "tools": [
+        {
+          "name": "search_directory_people",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "properties": {
+              "pageSize": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "pageToken": {
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "enum": [
+                    "DOMAIN_PROFILE",
+                    "DOMAIN_CONTACT"
+                  ],
+                  "type": "string",
+                  "x-google-enum-descriptions": [
+                    "Google Workspace domain profile.",
+                    "Google Workspace domain shared contact."
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "search_contacts",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "properties": {
+              "maxResults": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "query": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "get_user_profile",
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "inputSchema": {
+            "properties": {},
+            "type": "object"
+          }
+        }
+      ],
+      "selfToolNames": []
+    }
+  }
+}
