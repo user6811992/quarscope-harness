@@ -2,7 +2,7 @@
 
 Target: **v1.1.0-beta.24**
 Installer: `QuarScope-Harness-1.1.0-beta.24-Setup.exe`
-SHA-256: `4CE18F2295A090403388296D1638190D10880D09FD8703FBFD3A682426E0AD40`
+SHA-256: `9026DE1270B14DC04F4805907548D443FFFF26CC6D6ED11ADDEC87AACCD6E2C9`
 
 The matching `.sha256` sidecar published with the same GitHub release is the
 authoritative checksum; the release workflow syncs this pinned value from it.
@@ -314,7 +314,7 @@ Copy this into the issue/report:
 
 ```text
 Build: 1.1.0-beta.24
-Installer SHA-256: 4CE18F2295A090403388296D1638190D10880D09FD8703FBFD3A682426E0AD40
+Installer SHA-256: 9026DE1270B14DC04F4805907548D443FFFF26CC6D6ED11ADDEC87AACCD6E2C9
 Machine: Windows 11 <build>, Node <version>, backend <name>
 Hardware: Intel Arc A770 <VRAM>, Ryzen 7 5800XT, <RAM> GB DDR4
 Passed: <steps>
