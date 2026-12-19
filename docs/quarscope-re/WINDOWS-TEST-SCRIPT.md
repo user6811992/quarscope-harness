@@ -15,7 +15,7 @@ Get-FileHash .\QuarScope-RE-0.1.0-beta.1-Setup.exe -Algorithm SHA256
 Expected SHA-256 (lowercase):
 
 ```
-d22e80f4ccfebcba22f84ed7cf4bf8cc96793a26142965a26a55bd831f37e057
+4bf97c4f944a395b2d6a0b5585642ffe2ae3bd579e12dc3e821a67cafe329e4f
 ```
 
 The matching `.sha256` sidecar published with the same GitHub release is the
