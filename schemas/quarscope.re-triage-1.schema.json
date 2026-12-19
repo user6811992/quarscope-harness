@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quarscope:re-triage:1",
+  "title": "QuarScope RE evidence bundle",
+  "description": "QuarScope RE offline static-triage evidence. reportSha256 covers the Markdown body before the Evidence integrity section. scoreBreakdown is optional for bundles generated before it was added; new bundles include it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generatedAt",
+    "engine",
+    "input",
+    "format",
+    "score",
+    "verdict",
+    "findings",
+    "reportSha256"
+  ],
+  "properties": {
+    "schema": { "const": "quarscope.re-triage/1" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "engine": {
+      "type": "object",
+      "required": ["name", "harnessVersion", "rulesVersion"],
+      "properties": {
+        "name": { "type": "string" },
+        "harnessVersion": { "type": "string" },
+        "rulesVersion": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["name", "size", "hashes"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "hashes": {
+          "type": "object",
+          "required": ["md5", "sha1", "sha256"],
+          "properties": {
+            "md5": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+            "sha1": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+            "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        }
+      }
+    },
+    "format": { "type": "string" },
+    "arch": { "type": "string" },
+    "bits": { "type": "integer", "minimum": 0 },
+    "fileEntropy": { "type": "number" },
+    "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "scoreRaw": { "type": "integer", "minimum": 0 },
+    "verdict": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "title", "evidence", "why"],
+        "properties": {
+          "id": { "type": "string" },
+          "severity": { "enum": ["high", "medium", "low", "info"] },
+          "title": { "type": "string" },
+          "evidence": { "type": "string" },
+          "why": { "type": "string" }
+        }
+      }
+    },
+    "scoreBreakdown": {
+      "type": "array",
+      "description": "One entry per matched finding. Sum of weights, capped at 100, is the score.",
+      "items": {
+        "type": "object",
+        "required": ["rule", "severity", "weight"],
+        "properties": {
+          "rule": { "type": "string" },
+          "severity": { "enum": ["high", "medium", "low", "info"] },
+          "weight": { "type": "integer", "minimum": 0 },
+          "matched": { "type": "boolean" }
+        }
+      }
+    },
+    "reportSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "markdownPath": { "type": "string" },
+    "limitations": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}

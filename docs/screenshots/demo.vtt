@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+QuarScope Harness — a local-first agent harness for reverse engineering.
+
+00:00:05.000 --> 00:00:11.500
+Install the Windows app or CLI, open the local UI, and choose your backend in the first-run wizard.
+
+00:00:11.500 --> 00:00:17.500
+Pick llama.cpp, vLLM, LM Studio or any OpenAI-compatible endpoint. No model is bundled; nothing leaves the box.
+
+00:00:17.500 --> 00:00:27.500
+Scan a model folder: sizes, split shards, fit to your hardware, preflight and a deterministic canary — before loading anything.
+
+00:00:27.500 --> 00:00:39.000
+Ask about a file in Read-only mode. The model reads locally, cites what it saw, and cannot run a command.
+
+00:00:39.000 --> 00:00:50.000
+Destructive tools stop at an approval prompt. Allow once, allow for the session, or deny — every write can be undone.
+
+00:00:50.000 --> 00:01:00.000
+Download the beta at quarscope.com. MIT licensed. Windows, Linux and npm.
+
+00:01:00.000 --> 00:01:02.500
+Music: "No Limits (Powerful)" by Pulsefire, via SnipSound.

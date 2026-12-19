@@ -1,0 +1,828 @@
+{
+  "schema": "quarscope.re-case-export/1",
+  "exportedAt": "2026-12-15T23:31:57.381Z",
+  "product": {
+    "name": "QuarScope RE",
+    "version": "0.1.0-beta.1"
+  },
+  "case": {
+    "schema": "quarscope.re-case/1",
+    "id": "sample-triage-case-e218a5",
+    "name": "Sample triage case",
+    "description": "Synthetic demo sample showing the QuarScope RE case workspace, cited report, and portable export.",
+    "createdAt": "2026-12-15T23:31:57.356Z",
+    "updatedAt": "2026-12-15T23:31:57.376Z",
+    "status": "reported",
+    "product": {
+      "name": "QuarScope RE",
+      "version": "0.1.0-beta.1"
+    },
+    "artifacts": [
+      {
+        "id": "a1",
+        "label": "A1",
+        "name": "suspicious-demo.exe",
+        "stored": "samples/a1-suspicious-demo.exe",
+        "size": 1024,
+        "format": "PE",
+        "hashes": {
+          "md5": "ed54825879834e16f295741586af6f14",
+          "sha1": "ce25f2a104e7a1ff55fe0f5dfef2684aec862d81",
+          "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb"
+        },
+        "addedAt": "2026-12-15T23:31:57.361Z",
+        "status": "triaged",
+        "error": null,
+        "triage": {
+          "evidence": "triage/a1.json",
+          "report": "triage/a1.md",
+          "reportSha256": "f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20",
+          "generatedAt": "2026-12-15T23:31:57.363Z",
+          "score": 61,
+          "scoreRaw": 61,
+          "verdict": "High-risk static indicators",
+          "findingsCount": 8
+        }
+      }
+    ],
+    "notes": [],
+    "report": {
+      "markdown": "report.md",
+      "json": "report.json",
+      "reportSha256": "73ba71a8e481c6b3adb535f21a4875dfd9764c6f50e28366c71502b1f39bd428",
+      "generatedAt": "2026-12-15T23:31:57.368Z",
+      "verdict": "High-risk static indicators",
+      "score": 61
+    },
+    "reportStale": false
+  },
+  "report": {
+    "schema": "quarscope.re-case-report/1",
+    "caseId": "sample-triage-case-e218a5",
+    "caseName": "Sample triage case",
+    "generatedAt": "2026-12-15T23:31:57.368Z",
+    "product": {
+      "name": "QuarScope RE",
+      "version": "0.1.0-beta.1"
+    },
+    "engine": {
+      "name": "QuarScope RE",
+      "productVersion": "0.1.0-beta.1",
+      "harnessVersion": "1.1.0-beta.21",
+      "rulesVersion": 2
+    },
+    "disclaimer": "Static heuristics only. Not a malware verdict. A clean score does not prove the file is safe.",
+    "verdict": {
+      "label": "High-risk static indicators",
+      "score": 61,
+      "highestArtifact": "A1",
+      "summary": "Single triaged artifact; highest static score 61/100."
+    },
+    "artifacts": [
+      {
+        "id": "a1",
+        "label": "A1",
+        "name": "suspicious-demo.exe",
+        "format": "PE",
+        "size": 1024,
+        "hashes": {
+          "md5": "ed54825879834e16f295741586af6f14",
+          "sha1": "ce25f2a104e7a1ff55fe0f5dfef2684aec862d81",
+          "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb"
+        },
+        "status": "triaged",
+        "evidenceId": "ev_0001",
+        "arch": "x64",
+        "bits": 64,
+        "score": 61,
+        "scoreRaw": 61,
+        "verdict": "High-risk static indicators",
+        "generatedAt": "2026-12-15T23:31:57.363Z",
+        "triage": {
+          "report": "triage/a1.md",
+          "evidence": "triage/a1.json",
+          "reportSha256": "f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20"
+        },
+        "findings": [
+          {
+            "id": "PE-RWX",
+            "severity": "high",
+            "title": "Writable and executable section(s)",
+            "evidence": ".text entropy=7.318",
+            "why": "RWX sections are uncommon in normal builds and are used for runtime code injection or unpacking.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0002"
+          },
+          {
+            "id": "PE-NO-IMPORTS",
+            "severity": "low",
+            "title": "No import table",
+            "evidence": "The import directory is empty or unreadable.",
+            "why": "Packers and shellcode loaders often resolve APIs dynamically instead of importing them.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0003"
+          },
+          {
+            "id": "PE-UNSIGNED",
+            "severity": "info",
+            "title": "No embedded Authenticode signature",
+            "evidence": "Security directory is absent or empty.",
+            "why": "Windows catalog signatures are not checked here; absence of an embedded signature is context, not proof of malice.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0004"
+          },
+          {
+            "id": "PE-TIMESTAMP",
+            "severity": "low",
+            "title": "Missing or implausible PE timestamp",
+            "evidence": "raw=0",
+            "why": "A zero or impossible timestamp can indicate a manipulated or generated PE.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0005"
+          },
+          {
+            "id": "STR-PERSIST",
+            "severity": "medium",
+            "title": "Persistence-related strings",
+            "evidence": "schtasks /create /tn Updater",
+            "why": "Strings referencing scheduled tasks, Run keys, or service creation can indicate persistence setup.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0006"
+          },
+          {
+            "id": "STR-INJECT",
+            "severity": "medium",
+            "title": "Injection-related strings",
+            "evidence": "CreateRemoteThread | WriteProcessMemory",
+            "why": "These strings align with process injection or memory manipulation workflows.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0007"
+          },
+          {
+            "id": "STR-EXEC",
+            "severity": "low",
+            "title": "Command/interpreter strings",
+            "evidence": "powershell -enc SQBFAFgA",
+            "why": "Scripting and command interpreters are common in installers and also in loaders.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0008"
+          },
+          {
+            "id": "IOC-URL",
+            "severity": "low",
+            "title": "Embedded URL(s)",
+            "evidence": "http://demo.invalid/gate.php",
+            "why": "URLs in a binary may be update endpoints, telemetry, or command-and-control; correlate before judging.",
+            "citation": "[A1]",
+            "evidenceId": "ev_0009"
+          }
+        ],
+        "analyses": [],
+        "indicators": {
+          "urls": [
+            "http://demo.invalid/gate.php"
+          ],
+          "ips": [],
+          "domains": [],
+          "paths": [
+            "C:\\Users\\Public\\drop.exe"
+          ],
+          "registry": [],
+          "suspicious": [
+            {
+              "group": "persistence",
+              "token": "schtasks",
+              "string": "schtasks /create /tn Updater"
+            },
+            {
+              "group": "execution",
+              "token": "powershell",
+              "string": "powershell -enc SQBFAFgA"
+            },
+            {
+              "group": "injection",
+              "token": "createremotethread",
+              "string": "CreateRemoteThread"
+            },
+            {
+              "group": "injection",
+              "token": "writeprocessmemory",
+              "string": "WriteProcessMemory"
+            }
+          ]
+        },
+        "limitations": [
+          "Static heuristic triage only; this is not a malware verdict.",
+          "No execution, unpacking, emulation, or dynamic behavior analysis.",
+          "Embedded Authenticode signatures are detected but not cryptographically verified; catalog signatures are not checked.",
+          "Imports and strings are capability signals; legitimate software can match the same patterns.",
+          "A PE file's own exports and imports, API-set names, and common Microsoft schema/CRL URLs are excluded from string scoring; signature presence is context, not verification.",
+          "Parser caps: files over 256 MB are rejected; PE sections are capped at 512; section entropy is capped at 64 MB; strings are scanned from the first 64 MB.",
+          "No wall-clock timeout is imposed; use an isolated VM for hostile samples."
+        ],
+        "archiveEntries": []
+      }
+    ],
+    "findings": [
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "PE-RWX",
+        "severity": "high",
+        "title": "Writable and executable section(s)",
+        "evidence": ".text entropy=7.318",
+        "why": "RWX sections are uncommon in normal builds and are used for runtime code injection or unpacking.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0002"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "STR-PERSIST",
+        "severity": "medium",
+        "title": "Persistence-related strings",
+        "evidence": "schtasks /create /tn Updater",
+        "why": "Strings referencing scheduled tasks, Run keys, or service creation can indicate persistence setup.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0006"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "STR-INJECT",
+        "severity": "medium",
+        "title": "Injection-related strings",
+        "evidence": "CreateRemoteThread | WriteProcessMemory",
+        "why": "These strings align with process injection or memory manipulation workflows.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0007"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "PE-NO-IMPORTS",
+        "severity": "low",
+        "title": "No import table",
+        "evidence": "The import directory is empty or unreadable.",
+        "why": "Packers and shellcode loaders often resolve APIs dynamically instead of importing them.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0003"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "PE-TIMESTAMP",
+        "severity": "low",
+        "title": "Missing or implausible PE timestamp",
+        "evidence": "raw=0",
+        "why": "A zero or impossible timestamp can indicate a manipulated or generated PE.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0005"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "STR-EXEC",
+        "severity": "low",
+        "title": "Command/interpreter strings",
+        "evidence": "powershell -enc SQBFAFgA",
+        "why": "Scripting and command interpreters are common in installers and also in loaders.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0008"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "IOC-URL",
+        "severity": "low",
+        "title": "Embedded URL(s)",
+        "evidence": "http://demo.invalid/gate.php",
+        "why": "URLs in a binary may be update endpoints, telemetry, or command-and-control; correlate before judging.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0009"
+      },
+      {
+        "artifactId": "a1",
+        "label": "A1",
+        "id": "PE-UNSIGNED",
+        "severity": "info",
+        "title": "No embedded Authenticode signature",
+        "evidence": "Security directory is absent or empty.",
+        "why": "Windows catalog signatures are not checked here; absence of an embedded signature is context, not proof of malice.",
+        "citation": "[A1]",
+        "evidenceId": "ev_0004"
+      }
+    ],
+    "gaps": [
+      {
+        "general": true,
+        "reason": "Static heuristics only: no execution, unpacking, emulation, or dynamic behavior analysis was performed."
+      },
+      {
+        "general": true,
+        "reason": "Embedded Authenticode signatures are detected but not cryptographically verified; catalog signatures are not checked."
+      },
+      {
+        "general": true,
+        "reason": "A clean static score does not prove the sample is safe."
+      }
+    ],
+    "nextSteps": [
+      {
+        "id": "preserve-evidence",
+        "title": "Preserve the evidence bundle",
+        "detail": "Keep case.json, report.md, report.json, samples/, and triage/ unchanged; work on copies for further analysis.",
+        "citations": [
+          "[A1]"
+        ]
+      },
+      {
+        "id": "dynamic-analysis",
+        "title": "Escalate to isolated dynamic analysis",
+        "detail": "Do not run the sample on a production host. If behavior is needed, use an isolated VM or sandbox and capture process, network, and persistence changes.",
+        "citations": [
+          "[A1]"
+        ]
+      },
+      {
+        "id": "unpack",
+        "title": "Inspect packing or malformed headers",
+        "detail": "Review packer sections, high-entropy sections, and missing imports; unpack or dump memory only in an isolated VM.",
+        "citations": [
+          "[A1]"
+        ]
+      },
+      {
+        "id": "network-indicators",
+        "title": "Review network indicators without contacting them",
+        "detail": "Treat embedded URLs, IPs, and domains as hostile until proven otherwise; block or alert on them and do not browse them from analysis hosts.",
+        "citations": [
+          "[A1]"
+        ]
+      },
+      {
+        "id": "host-behavior",
+        "title": "Map host-behavior strings to host telemetry",
+        "detail": "Check persistence, injection, execution, and anti-analysis strings against endpoint or sandbox telemetry; strings alone are capability signals, not proof of execution.",
+        "citations": [
+          "[A1]"
+        ]
+      },
+      {
+        "id": "correlate",
+        "title": "Correlate hashes and IOCs with external sources",
+        "detail": "Use the SHA-256 values and indicators in this report with reputation or threat-intel services chosen by your team; this offline pass queried no network service.",
+        "citations": [
+          "[A1]"
+        ]
+      }
+    ],
+    "citations": [
+      {
+        "label": "[A1]",
+        "artifactId": "a1",
+        "name": "suspicious-demo.exe",
+        "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb",
+        "report": "triage/a1.md",
+        "evidence": "triage/a1.json",
+        "reportSha256": "f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20"
+      }
+    ],
+    "ledger": [
+      {
+        "id": "ev_0001",
+        "kind": "artifact",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "detail": "Artifact evidence: suspicious-demo.exe",
+        "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb"
+      },
+      {
+        "id": "ev_0002",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "PE-RWX",
+        "detail": "Writable and executable section(s)"
+      },
+      {
+        "id": "ev_0003",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "PE-NO-IMPORTS",
+        "detail": "No import table"
+      },
+      {
+        "id": "ev_0004",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "PE-UNSIGNED",
+        "detail": "No embedded Authenticode signature"
+      },
+      {
+        "id": "ev_0005",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "PE-TIMESTAMP",
+        "detail": "Missing or implausible PE timestamp"
+      },
+      {
+        "id": "ev_0006",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "STR-PERSIST",
+        "detail": "Persistence-related strings"
+      },
+      {
+        "id": "ev_0007",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "STR-INJECT",
+        "detail": "Injection-related strings"
+      },
+      {
+        "id": "ev_0008",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "STR-EXEC",
+        "detail": "Command/interpreter strings"
+      },
+      {
+        "id": "ev_0009",
+        "kind": "finding",
+        "artifactId": "a1",
+        "label": "A1",
+        "ref": "triage/a1.json",
+        "ruleId": "IOC-URL",
+        "detail": "Embedded URL(s)"
+      }
+    ],
+    "disclosure": {
+      "network": "none",
+      "modelCalls": [],
+      "lookups": [],
+      "sampleUploads": [],
+      "externalTools": [],
+      "note": "Case triage, report building, and export are offline. No network requests, sample uploads, or model calls were made by QuarScope RE."
+    },
+    "attack": [
+      {
+        "techniqueId": "T1027",
+        "name": "Obfuscated Files or Information",
+        "tactic": "Defense Evasion",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "PE-RWX",
+            "findingTitle": "Writable and executable section(s)",
+            "citation": "[A1]",
+            "evidenceId": "ev_0002"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1053.005",
+        "name": "Scheduled Task",
+        "tactic": "Execution / Persistence",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "STR-PERSIST",
+            "findingTitle": "Persistence-related strings",
+            "citation": "[A1]",
+            "evidenceId": "ev_0006"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1055",
+        "name": "Process Injection",
+        "tactic": "Defense Evasion / Privilege Escalation",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "PE-RWX",
+            "findingTitle": "Writable and executable section(s)",
+            "citation": "[A1]",
+            "evidenceId": "ev_0002"
+          },
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "STR-INJECT",
+            "findingTitle": "Injection-related strings",
+            "citation": "[A1]",
+            "evidenceId": "ev_0007"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1059",
+        "name": "Command and Scripting Interpreter",
+        "tactic": "Execution",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "STR-EXEC",
+            "findingTitle": "Command/interpreter strings",
+            "citation": "[A1]",
+            "evidenceId": "ev_0008"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1071.001",
+        "name": "Application Layer Protocol: Web Protocols",
+        "tactic": "Command and Control",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "IOC-URL",
+            "findingTitle": "Embedded URL(s)",
+            "citation": "[A1]",
+            "evidenceId": "ev_0009"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1105",
+        "name": "Ingress Tool Transfer",
+        "tactic": "Command and Control",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "IOC-URL",
+            "findingTitle": "Embedded URL(s)",
+            "citation": "[A1]",
+            "evidenceId": "ev_0009"
+          }
+        ]
+      },
+      {
+        "techniqueId": "T1547.001",
+        "name": "Registry Run Keys / Startup Folder",
+        "tactic": "Persistence",
+        "evidence": [
+          {
+            "artifactId": "a1",
+            "artifactLabel": "A1",
+            "ruleId": "STR-PERSIST",
+            "findingTitle": "Persistence-related strings",
+            "citation": "[A1]",
+            "evidenceId": "ev_0006"
+          }
+        ]
+      }
+    ],
+    "relations": [],
+    "reportSha256": "73ba71a8e481c6b3adb535f21a4875dfd9764c6f50e28366c71502b1f39bd428"
+  },
+  "reportMarkdown": "# Case report — Sample triage case\n\n_Case `sample-triage-case-e218a5` · generated 2026-12-15T23:31:57.368Z by QuarScope RE 0.1.0-beta.1 (offline static triage)._\n\n> Static heuristics only. Not a malware verdict. A clean score does not prove the file is safe.\n\n## Verdict\n\n**High-risk static indicators** — Single triaged artifact; highest static score 61/100. Static review score **61/100** (highest: A1).\n\n| Artifact | Name | Format | Score | Verdict | Evidence |\n|---|---|---|---:|---|---|\n| A1 | `suspicious-demo.exe` | PE / 64-bit | **61/100** | High-risk static indicators | [triage/a1.md](triage/a1.md) |\n\n## Artifacts\n\n### A1 — `suspicious-demo.exe`\n\n- **Status:** triaged\n- **SHA-256:** `589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb` [A1]\n- **MD5:** `ed54825879834e16f295741586af6f14` [A1]\n- **Format:** PE / 64-bit / x64\n- **Verdict:** **High-risk static indicators** — static review score **61/100** [A1]\n- **Evidence:** [triage/a1.md](triage/a1.md) · [triage/a1.json](triage/a1.json) · report body SHA-256 `f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20`\n\n#### Findings (A1)\n\n- **HIGH** `PE-RWX` — Writable and executable section(s) — Evidence: .text entropy=7.318 — Why it matters: RWX sections are uncommon in normal builds and are used for runtime code injection or unpacking. `ev_0002` [A1]\n- **LOW** `PE-NO-IMPORTS` — No import table — Evidence: The import directory is empty or unreadable. — Why it matters: Packers and shellcode loaders often resolve APIs dynamically instead of importing them. `ev_0003` [A1]\n- **INFO** `PE-UNSIGNED` — No embedded Authenticode signature — Evidence: Security directory is absent or empty. — Why it matters: Windows catalog signatures are not checked here; absence of an embedded signature is context, not proof of malice. `ev_0004` [A1]\n- **LOW** `PE-TIMESTAMP` — Missing or implausible PE timestamp — Evidence: raw=0 — Why it matters: A zero or impossible timestamp can indicate a manipulated or generated PE. `ev_0005` [A1]\n- **MEDIUM** `STR-PERSIST` — Persistence-related strings — Evidence: schtasks /create /tn Updater — Why it matters: Strings referencing scheduled tasks, Run keys, or service creation can indicate persistence setup. `ev_0006` [A1]\n- **MEDIUM** `STR-INJECT` — Injection-related strings — Evidence: CreateRemoteThread \\| WriteProcessMemory — Why it matters: These strings align with process injection or memory manipulation workflows. `ev_0007` [A1]\n- **LOW** `STR-EXEC` — Command/interpreter strings — Evidence: powershell -enc SQBFAFgA — Why it matters: Scripting and command interpreters are common in installers and also in loaders. `ev_0008` [A1]\n- **LOW** `IOC-URL` — Embedded URL(s) — Evidence: http://demo.invalid/gate.php — Why it matters: URLs in a binary may be update endpoints, telemetry, or command-and-control; correlate before judging. `ev_0009` [A1]\n\n#### Indicators (A1)\n\n- **URLs:** `http://demo.invalid/gate.php` [A1]\n- **Paths:** `C:\\Users\\Public\\drop.exe` [A1]\n- **Suspicious strings:** `schtasks /create /tn Updater`, `powershell -enc SQBFAFgA`, `CreateRemoteThread`, `WriteProcessMemory` [A1]\n\n## Gaps and limitations\n\n- Static heuristics only: no execution, unpacking, emulation, or dynamic behavior analysis was performed.\n- Embedded Authenticode signatures are detected but not cryptographically verified; catalog signatures are not checked.\n- A clean static score does not prove the sample is safe.\n\n## Citations\n\n- [A1] `suspicious-demo.exe` — SHA-256 `589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb`; evidence [`triage/a1.json`](triage/a1.json), report [`triage/a1.md`](triage/a1.md), body SHA-256 `f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20`.\n\n## Next steps (static-triage playbook)\n\n1. **Preserve the evidence bundle** — Keep case.json, report.md, report.json, samples/, and triage/ unchanged; work on copies for further analysis. [A1]\n2. **Escalate to isolated dynamic analysis** — Do not run the sample on a production host. If behavior is needed, use an isolated VM or sandbox and capture process, network, and persistence changes. [A1]\n3. **Inspect packing or malformed headers** — Review packer sections, high-entropy sections, and missing imports; unpack or dump memory only in an isolated VM. [A1]\n4. **Review network indicators without contacting them** — Treat embedded URLs, IPs, and domains as hostile until proven otherwise; block or alert on them and do not browse them from analysis hosts. [A1]\n5. **Map host-behavior strings to host telemetry** — Check persistence, injection, execution, and anti-analysis strings against endpoint or sandbox telemetry; strings alone are capability signals, not proof of execution. [A1]\n6. **Correlate hashes and IOCs with external sources** — Use the SHA-256 values and indicators in this report with reputation or threat-intel services chosen by your team; this offline pass queried no network service. [A1]\n\n## Evidence ledger\n\n| ID | Kind | Artifact | Reference | Details |\n|---|---|---|---|---|\n| `ev_0001` | artifact | A1 | `triage/a1.json` | Artifact evidence: suspicious-demo.exe |\n| `ev_0002` | finding | A1 | `triage/a1.json` | Writable and executable section(s) |\n| `ev_0003` | finding | A1 | `triage/a1.json` | No import table |\n| `ev_0004` | finding | A1 | `triage/a1.json` | No embedded Authenticode signature |\n| `ev_0005` | finding | A1 | `triage/a1.json` | Missing or implausible PE timestamp |\n| `ev_0006` | finding | A1 | `triage/a1.json` | Persistence-related strings |\n| `ev_0007` | finding | A1 | `triage/a1.json` | Injection-related strings |\n| `ev_0008` | finding | A1 | `triage/a1.json` | Command/interpreter strings |\n| `ev_0009` | finding | A1 | `triage/a1.json` | Embedded URL(s) |\n\n## ATT&CK mapping (static indicators)\n\n| Technique | Name | Tactic | Evidence |\n|---|---|---|---|\n| `T1027` | Obfuscated Files or Information | Defense Evasion | [A1] PE-RWX |\n| `T1053.005` | Scheduled Task | Execution / Persistence | [A1] STR-PERSIST |\n| `T1055` | Process Injection | Defense Evasion / Privilege Escalation | [A1] PE-RWX; [A1] STR-INJECT |\n| `T1059` | Command and Scripting Interpreter | Execution | [A1] STR-EXEC |\n| `T1071.001` | Application Layer Protocol: Web Protocols | Command and Control | [A1] IOC-URL |\n| `T1105` | Ingress Tool Transfer | Command and Control | [A1] IOC-URL |\n| `T1547.001` | Registry Run Keys / Startup Folder | Persistence | [A1] STR-PERSIST |\n\n_Static indicator mapping only; not attribution and not proof that a technique executed._\n\n## Artifact relations (heuristic)\n\nNo heuristic relations between artifacts.\n\n## Disclosure - what left this machine\n\n- **Network requests:** none\n- **Model prompts:** none\n- **Reputation/IOC lookups:** none\n- **Sample uploads:** none\n- **External tools:** none\n\nCase triage, report building, and export are offline. No network requests, sample uploads, or model calls were made by QuarScope RE.\n\n## Evidence integrity\n\n- Report body SHA-256: `73ba71a8e481c6b3adb535f21a4875dfd9764c6f50e28366c71502b1f39bd428`\n- Verify: recompute SHA-256 of everything before this section (LF normalized) and compare, or call re_case_verify.\n- Engine: QuarScope RE 0.1.0-beta.1, rules v2\n- Schema: `quarscope.re-case-report/1`\n- Generated: 2026-12-15T23:31:57.368Z\n",
+  "evidence": [
+    {
+      "artifactId": "a1",
+      "label": "A1",
+      "name": "suspicious-demo.exe",
+      "stored": "samples/a1-suspicious-demo.exe",
+      "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb",
+      "evidenceJson": {
+        "schema": "quarscope.re-triage/1",
+        "generatedAt": "2026-12-15T23:31:57.363Z",
+        "engine": {
+          "name": "QuarScope RE",
+          "version": "0.1.0-beta.1",
+          "harnessVersion": "1.1.0-beta.21",
+          "rulesVersion": 2
+        },
+        "input": {
+          "path": "samples/a1-suspicious-demo.exe",
+          "name": "a1-suspicious-demo.exe",
+          "size": 1024,
+          "hashes": {
+            "md5": "ed54825879834e16f295741586af6f14",
+            "sha1": "ce25f2a104e7a1ff55fe0f5dfef2684aec862d81",
+            "sha256": "589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb"
+          }
+        },
+        "format": "PE",
+        "arch": "x64",
+        "bits": 64,
+        "score": 61,
+        "scoreRaw": 61,
+        "scoreBreakdown": [
+          {
+            "rule": "PE-RWX",
+            "severity": "high",
+            "weight": 25
+          },
+          {
+            "rule": "PE-NO-IMPORTS",
+            "severity": "low",
+            "weight": 4
+          },
+          {
+            "rule": "PE-UNSIGNED",
+            "severity": "info",
+            "weight": 0
+          },
+          {
+            "rule": "PE-TIMESTAMP",
+            "severity": "low",
+            "weight": 4
+          },
+          {
+            "rule": "STR-PERSIST",
+            "severity": "medium",
+            "weight": 10
+          },
+          {
+            "rule": "STR-INJECT",
+            "severity": "medium",
+            "weight": 10
+          },
+          {
+            "rule": "STR-EXEC",
+            "severity": "low",
+            "weight": 4
+          },
+          {
+            "rule": "IOC-URL",
+            "severity": "low",
+            "weight": 4
+          }
+        ],
+        "verdict": "High-risk static indicators",
+        "findings": [
+          {
+            "id": "PE-RWX",
+            "severity": "high",
+            "title": "Writable and executable section(s)",
+            "evidence": ".text entropy=7.318",
+            "why": "RWX sections are uncommon in normal builds and are used for runtime code injection or unpacking."
+          },
+          {
+            "id": "PE-NO-IMPORTS",
+            "severity": "low",
+            "title": "No import table",
+            "evidence": "The import directory is empty or unreadable.",
+            "why": "Packers and shellcode loaders often resolve APIs dynamically instead of importing them."
+          },
+          {
+            "id": "PE-UNSIGNED",
+            "severity": "info",
+            "title": "No embedded Authenticode signature",
+            "evidence": "Security directory is absent or empty.",
+            "why": "Windows catalog signatures are not checked here; absence of an embedded signature is context, not proof of malice."
+          },
+          {
+            "id": "PE-TIMESTAMP",
+            "severity": "low",
+            "title": "Missing or implausible PE timestamp",
+            "evidence": "raw=0",
+            "why": "A zero or impossible timestamp can indicate a manipulated or generated PE."
+          },
+          {
+            "id": "STR-PERSIST",
+            "severity": "medium",
+            "title": "Persistence-related strings",
+            "evidence": "schtasks /create /tn Updater",
+            "why": "Strings referencing scheduled tasks, Run keys, or service creation can indicate persistence setup."
+          },
+          {
+            "id": "STR-INJECT",
+            "severity": "medium",
+            "title": "Injection-related strings",
+            "evidence": "CreateRemoteThread | WriteProcessMemory",
+            "why": "These strings align with process injection or memory manipulation workflows."
+          },
+          {
+            "id": "STR-EXEC",
+            "severity": "low",
+            "title": "Command/interpreter strings",
+            "evidence": "powershell -enc SQBFAFgA",
+            "why": "Scripting and command interpreters are common in installers and also in loaders."
+          },
+          {
+            "id": "IOC-URL",
+            "severity": "low",
+            "title": "Embedded URL(s)",
+            "evidence": "http://demo.invalid/gate.php",
+            "why": "URLs in a binary may be update endpoints, telemetry, or command-and-control; correlate before judging."
+          }
+        ],
+        "indicators": {
+          "urls": [
+            "http://demo.invalid/gate.php"
+          ],
+          "ips": [],
+          "domains": [],
+          "paths": [
+            "C:\\Users\\Public\\drop.exe"
+          ],
+          "registry": [],
+          "groups": {
+            "persistence": [
+              {
+                "string": "schtasks /create /tn Updater",
+                "token": "schtasks"
+              }
+            ],
+            "execution": [
+              {
+                "string": "powershell -enc SQBFAFgA",
+                "token": "powershell"
+              }
+            ],
+            "injection": [
+              {
+                "string": "CreateRemoteThread",
+                "token": "createremotethread"
+              },
+              {
+                "string": "WriteProcessMemory",
+                "token": "writeprocessmemory"
+              }
+            ],
+            "network": [],
+            "crypto": [],
+            "antiAnalysis": []
+          },
+          "suspicious": [
+            {
+              "group": "persistence",
+              "token": "schtasks",
+              "string": "schtasks /create /tn Updater"
+            },
+            {
+              "group": "execution",
+              "token": "powershell",
+              "string": "powershell -enc SQBFAFgA"
+            },
+            {
+              "group": "injection",
+              "token": "createremotethread",
+              "string": "CreateRemoteThread"
+            },
+            {
+              "group": "injection",
+              "token": "writeprocessmemory",
+              "string": "WriteProcessMemory"
+            }
+          ]
+        },
+        "sections": [
+          {
+            "name": ".text",
+            "virtualAddress": 4096,
+            "virtualSize": 512,
+            "rawSize": 512,
+            "rawPointer": 512,
+            "entropy": 7.318,
+            "characteristics": 3758096480,
+            "flags": {
+              "read": true,
+              "write": true,
+              "execute": true
+            }
+          }
+        ],
+        "imports": {
+          "dlls": [],
+          "total": 0
+        },
+        "reportSha256": "f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20",
+        "markdownPath": "triage/a1.md",
+        "limitations": [
+          "Static heuristic triage only; this is not a malware verdict.",
+          "No execution, unpacking, emulation, or dynamic behavior analysis.",
+          "Embedded Authenticode signatures are detected but not cryptographically verified; catalog signatures are not checked.",
+          "Imports and strings are capability signals; legitimate software can match the same patterns.",
+          "A PE file's own exports and imports, API-set names, and common Microsoft schema/CRL URLs are excluded from string scoring; signature presence is context, not verification.",
+          "Parser caps: files over 256 MB are rejected; PE sections are capped at 512; section entropy is capped at 64 MB; strings are scanned from the first 64 MB.",
+          "No wall-clock timeout is imposed; use an isolated VM for hostile samples."
+        ]
+      },
+      "evidenceMarkdown": "# Static triage — a1-suspicious-demo.exe\n\n_Generated offline by QuarScope RE v0.1.0-beta.1 at 2026-12-15T23:31:57.363Z._\n\n## Verdict\n\n**High-risk static indicators** — static review score **61/100**\n\n> Static heuristics only. Not a malware verdict. A clean score does not prove the file is safe.\n\n## File\n\n| Field | Value |\n|---|---|\n| Name | `a1-suspicious-demo.exe` |\n| Path | `samples/a1-suspicious-demo.exe` |\n| Size | 1.0 KB |\n| Format | PE / 64-bit |\n| Architecture | x64 |\n| File entropy | 4.878 / 8 |\n| Subsystem | console |\n| Entry point | `0x1000` |\n| Image base | `0x140000000` |\n| Compile timestamp | not set |\n| Authenticode (embedded) | not present; catalog signatures are not checked |\n| .NET | no |\n| Imports | 0 DLL(s), 0 function(s) |\n\n## Hashes\n\n| Algorithm | Value |\n|---|---|\n| SHA256 | `589f09f854a493be43c7794d164d5a9d53e399741ee090faba16267752f50fdb` |\n| SHA1 | `ce25f2a104e7a1ff55fe0f5dfef2684aec862d81` |\n| MD5 | `ed54825879834e16f295741586af6f14` |\n\n## Sections\n\n| Name | Virtual address | Raw size | Entropy | Flags |\n|---|---:|---:|---:|---|\n| `.text` | `0x1000` | 512 B | 7.318 | RWX |\n\n## Indicators\n\n**URLs**\n\n- `http://demo.invalid/gate.php`\n\n**Filesystem paths**\n\n- `C:\\Users\\Public\\drop.exe`\n\n**Suspicious strings**\n\n| Group | String |\n|---|---|\n| persistence | `schtasks /create /tn Updater` |\n| execution | `powershell -enc SQBFAFgA` |\n| injection | `CreateRemoteThread` |\n| injection | `WriteProcessMemory` |\n\n## Score breakdown\n\n| Rule | Severity | Weight |\n|---|---|---:|\n| `PE-RWX` | high | 25 |\n| `PE-NO-IMPORTS` | low | 4 |\n| `PE-UNSIGNED` | info | 0 |\n| `PE-TIMESTAMP` | low | 4 |\n| `STR-PERSIST` | medium | 10 |\n| `STR-INJECT` | medium | 10 |\n| `STR-EXEC` | low | 4 |\n| `IOC-URL` | low | 4 |\n| **Total** | | **61/100** |\n\n## Findings\n\n### **HIGH** — Writable and executable section(s)\n\n- **Rule:** `PE-RWX`\n- **Evidence:** .text entropy=7.318\n- **Why it matters:** RWX sections are uncommon in normal builds and are used for runtime code injection or unpacking.\n\n### **LOW** — No import table\n\n- **Rule:** `PE-NO-IMPORTS`\n- **Evidence:** The import directory is empty or unreadable.\n- **Why it matters:** Packers and shellcode loaders often resolve APIs dynamically instead of importing them.\n\n### **INFO** — No embedded Authenticode signature\n\n- **Rule:** `PE-UNSIGNED`\n- **Evidence:** Security directory is absent or empty.\n- **Why it matters:** Windows catalog signatures are not checked here; absence of an embedded signature is context, not proof of malice.\n\n### **LOW** — Missing or implausible PE timestamp\n\n- **Rule:** `PE-TIMESTAMP`\n- **Evidence:** raw=0\n- **Why it matters:** A zero or impossible timestamp can indicate a manipulated or generated PE.\n\n### **MEDIUM** — Persistence-related strings\n\n- **Rule:** `STR-PERSIST`\n- **Evidence:** schtasks /create /tn Updater\n- **Why it matters:** Strings referencing scheduled tasks, Run keys, or service creation can indicate persistence setup.\n\n### **MEDIUM** — Injection-related strings\n\n- **Rule:** `STR-INJECT`\n- **Evidence:** CreateRemoteThread \\| WriteProcessMemory\n- **Why it matters:** These strings align with process injection or memory manipulation workflows.\n\n### **LOW** — Command/interpreter strings\n\n- **Rule:** `STR-EXEC`\n- **Evidence:** powershell -enc SQBFAFgA\n- **Why it matters:** Scripting and command interpreters are common in installers and also in loaders.\n\n### **LOW** — Embedded URL(s)\n\n- **Rule:** `IOC-URL`\n- **Evidence:** http://demo.invalid/gate.php\n- **Why it matters:** URLs in a binary may be update endpoints, telemetry, or command-and-control; correlate before judging.\n\n## Limitations\n\n- Static heuristic triage only; this is not a malware verdict.\n- No execution, unpacking, emulation, or dynamic behavior analysis.\n- Embedded Authenticode signatures are detected but not cryptographically verified; catalog signatures are not checked.\n- Imports and strings are capability signals; legitimate software can match the same patterns.\n- A PE file's own exports and imports, API-set names, and common Microsoft schema/CRL URLs are excluded from string scoring; signature presence is context, not verification.\n- Parser caps: files over 256 MB are rejected; PE sections are capped at 512; section entropy is capped at 64 MB; strings are scanned from the first 64 MB.\n- No wall-clock timeout is imposed; use an isolated VM for hostile samples.\n\n## Evidence integrity\n\n- Report body SHA-256: `f988cf858029d45e6f0a65d5faf95590fd9f856b81e373a94c8bb91c3a1a6a20`\n- Verify: `quarscope-re verify <evidence.json> --report <report.md>`\n- Engine: QuarScope RE 0.1.0-beta.1, rules v2\n- Schema: `quarscope.re-triage/1`\n- Generated: 2026-12-15T23:31:57.363Z\n"
+    }
+  ]
+}

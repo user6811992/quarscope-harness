@@ -1,0 +1,58 @@
+{
+  "name": "tool call shapes (default tools)",
+  "cases": [
+    {
+      "id": "list-root",
+      "prompt": "List the files in the project root.",
+      "tool": "list_files",
+      "arg": {
+        "path": [
+          ".",
+          "./"
+        ]
+      }
+    },
+    {
+      "id": "read-readme",
+      "prompt": "Read the README.md file in the project root.",
+      "tool": "read_file",
+      "arg": {
+        "path": [
+          "README.md",
+          "./README.md"
+        ]
+      }
+    },
+    {
+      "id": "search-word",
+      "prompt": "Search the project files for the word harness.",
+      "tool": "search_files",
+      "arg": {
+        "pattern": [
+          "harness"
+        ]
+      }
+    },
+    {
+      "id": "read-package",
+      "prompt": "Read package.json in the project root.",
+      "tool": "read_file",
+      "arg": {
+        "path": [
+          "package.json",
+          "./package.json"
+        ]
+      }
+    },
+    {
+      "id": "search-mcp",
+      "prompt": "Search the project files for the term mcp.",
+      "tool": "search_files",
+      "arg": {
+        "pattern": [
+          "mcp"
+        ]
+      }
+    }
+  ]
+}

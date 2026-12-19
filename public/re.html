@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="description" content="QuarScope RE: local-first case workspace for offline static malware triage with cited, verifiable reports." />
+<meta name="theme-color" content="#111a2e" />
+<title>QuarScope RE</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="stylesheet" href="/re.css" />
+</head>
+<body>
+<a href="#casePane" class="skip-link">Skip to case workspace</a>
+<header class="topbar">
+  <div class="brand">
+    <img src="/icon.svg" alt="" width="28" height="28" />
+    <div>
+      <h1>QuarScope RE</h1>
+      <p class="tagline">Case workspace · offline static triage · cited reports</p>
+    </div>
+  </div>
+  <nav class="topnav" aria-label="Primary">
+    <button type="button" id="authToggle" class="btn btn-ghost">Set token</button>
+    <a class="btn btn-ghost" href="/">Harness UI</a>
+  </nav>
+</header>
+
+<section id="authGate" class="auth-gate" hidden aria-labelledby="authGateTitle">
+  <h2 id="authGateTitle">Server token required</h2>
+  <p>This server was started with <code>QUARSCOPE_TOKEN</code> set. Enter the token to continue; it is kept in this tab's session storage only.</p>
+  <form id="authForm" class="inline-form">
+    <label for="tokenInput">Access token</label>
+    <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" required />
+    <button type="submit" class="btn btn-primary">Save token</button>
+  </form>
+</section>
+
+<main id="workspace" class="layout">
+  <aside class="pane cases-pane" aria-labelledby="casesHeading">
+    <h2 id="casesHeading">Cases</h2>
+    <div class="case-filters">
+      <label class="sr-only" for="caseSearch">Search cases</label>
+      <input id="caseSearch" type="search" placeholder="Search cases..." autocomplete="off" />
+      <label class="sr-only" for="caseStatusFilter">Filter cases by status</label>
+      <select id="caseStatusFilter">
+        <option value="">All statuses</option>
+        <option value="open">open</option>
+        <option value="triaged">triaged</option>
+        <option value="reported">reported</option>
+      </select>
+    </div>
+    <form id="newCaseForm" class="stack-form">
+      <label for="caseName">New case name</label>
+      <input id="caseName" name="name" type="text" maxlength="120" placeholder="e.g. Invoice lure 2026-12" required />
+      <label for="caseDescription">Description <span class="muted">(optional)</span></label>
+      <textarea id="caseDescription" name="description" rows="2" maxlength="2000" placeholder="Source, scope, handler notes"></textarea>
+      <button type="submit" class="btn btn-primary">Create case</button>
+    </form>
+    <div id="caseList" class="case-list" aria-live="polite"></div>
+  </aside>
+
+  <section id="casePane" class="pane case-pane" aria-label="Case workspace" tabindex="-1">
+    <div id="caseEmpty" class="empty-state">
+      <h2>No case selected</h2>
+      <p>Create a case on the left, then add a sample by dropping it in or entering a local file path.</p>
+      <p class="muted">Samples stay on this machine. Static triage never executes them and makes no network calls.</p>
+    </div>
+    <div id="caseBody" hidden></div>
+  </section>
+
+  <aside class="pane playbook-pane" aria-labelledby="playbookHeading">
+    <h2 id="playbookHeading">Playbook &amp; analyst chat</h2>
+    <div id="playbookBody" class="playbook-body">
+      <p class="muted">Select a case to see its static-triage playbook and open a read-only analyst chat.</p>
+    </div>
+  </aside>
+</main>
+
+<div id="artifactViewer" class="viewer-backdrop" hidden>
+  <div class="viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <div class="viewer-head">
+      <h2 id="viewerTitle">Artifact details</h2>
+      <button type="button" id="viewerClose" class="btn">Close</button>
+    </div>
+    <div id="viewerBody" class="viewer-body"></div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Static heuristics only. Not a malware verdict. A clean score does not prove a file is safe.</p>
+</footer>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<script src="/markdown.js"></script>
+<script src="/re.js"></script>
+</body>
+</html>

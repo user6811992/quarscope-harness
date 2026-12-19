@@ -1,0 +1,6 @@
+{
+  "llamaBin": "C:\\path\\to\\llama-server.exe",
+  "model": "C:\\path\\to\\your-model.gguf",
+  "port": 8080,
+  "np": 1
+}
