@@ -1,0 +1,8 @@
+* text=auto
+docs/quarscope-re/*.md text eol=lf
+docs/quarscope-re/*.json text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.desktop text eol=lf

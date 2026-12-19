@@ -1,0 +1,173 @@
+// src/core/security.js
+// Path safety + process spawning helpers. All file ops must go through safePath.
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+function normKey(p) {
+  return process.platform === 'win32' ? String(p).toLowerCase() : String(p);
+}
+
+// Resolve symlinks and NTFS junctions, including a final link whose target does
+// not exist yet. Missing components are appended lexically after the last real one.
+function realpathLoose(target, depth) {
+  depth = depth || 0;
+  const resolved = path.resolve(String(target == null ? '.' : target));
+  if (depth > 40) return resolved;
+  try {
+    const real = fs.realpathSync.native ? fs.realpathSync.native(resolved) : fs.realpathSync(resolved);
+    return real.startsWith('\\\\?\\') ? real.slice(4) : real;
+  } catch (e) { /* path (or a component) is missing or a broken link */ }
+
+  const root = path.parse(resolved).root;
+  const parts = resolved.slice(root.length).split(path.sep).filter(Boolean);
+  let current = root;
+  for (let i = 0; i < parts.length; i++) {
+    const candidate = path.join(current, parts[i]);
+    let st;
+    try { st = fs.lstatSync(candidate); } catch (e) {
+      // Canonicalize the last existing ancestor before appending the missing
+      // tail. Windows 8.3 aliases (RUNNER~1) otherwise look like a different path.
+      try {
+        const real = fs.realpathSync.native ? fs.realpathSync.native(current) : fs.realpathSync(current);
+        const norm = real.startsWith('\\\\?\\') ? real.slice(4) : real;
+        return path.join(norm, ...parts.slice(i));
+      } catch (e2) {
+        return path.join(current, ...parts.slice(i));
+      }
+    }
+    if (st.isSymbolicLink()) {
+      let link;
+      try { link = fs.readlinkSync(candidate); } catch (e) { return path.join(current, ...parts.slice(i)); }
+      const next = path.isAbsolute(link) ? link : path.resolve(path.dirname(candidate), link);
+      const real = realpathLoose(next, depth + 1);
+      return i < parts.length - 1 ? path.join(real, ...parts.slice(i + 1)) : real;
+    }
+    current = candidate;
+  }
+  return current;
+}
+
+function isInside(root, target) {
+  const rel = path.relative(normKey(root), normKey(target));
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
+function safePathInRoot(rootResolved, requested, rel, allowRoot, opts) {
+  const realRoot = realpathLoose(rootResolved);
+  let finalIsLink = false;
+  try { finalIsLink = fs.lstatSync(requested).isSymbolicLink(); } catch (e) { /* missing final component */ }
+  if (opts && opts.allowFinalSymlink && finalIsLink) {
+    // Unlinking a link only removes the link, never its target. Validate the
+    // parent instead of following the final target outside the root.
+    if (!allowRoot && normKey(requested) === normKey(rootResolved)) {
+      throw new Error('path must not be the project root');
+    }
+    const parentReal = realpathLoose(path.dirname(requested));
+    if (!isInside(realRoot, parentReal)) {
+      throw new Error('path traversal blocked (link parent outside root): ' + rel);
+    }
+    return requested;
+  }
+  const realTarget = realpathLoose(requested);
+  if (!isInside(realRoot, realTarget)) {
+    throw new Error('path traversal blocked (link target outside root): ' + rel);
+  }
+  if (!allowRoot && normKey(realTarget) === normKey(realRoot)) {
+    throw new Error('path must not be the project root');
+  }
+  if (opts && opts.rejectFinalSymlink) {
+    try {
+      if (fs.lstatSync(requested).isSymbolicLink()) throw new Error('refusing to write through a symlink: ' + rel);
+    } catch (e) {
+      if (!e || e.code !== 'ENOENT') throw e;
+    }
+  }
+  return requested;
+}
+
+function safePath(root, rel, opts) {
+  const allowRoot = !opts || opts.allowRoot !== false;
+  const rootResolved = path.resolve(root);
+  const requested = path.resolve(rootResolved, rel || '.');
+  const roots = [rootResolved];
+  if (opts && Array.isArray(opts.extraRoots)) {
+    for (const extra of opts.extraRoots) {
+      if (typeof extra === 'string' && extra.trim()) roots.push(path.resolve(extra));
+    }
+  }
+  let firstError = null;
+  for (const candidateRoot of roots) {
+    if (!isInside(candidateRoot, requested)) continue;
+    try {
+      return safePathInRoot(candidateRoot, requested, rel, allowRoot, opts);
+    } catch (e) {
+      if (!firstError) firstError = e;
+    }
+  }
+  throw firstError || new Error('path traversal blocked: ' + rel);
+}
+
+function runProcess(cmd, args, opts) {
+  opts = opts || {};
+  const cwd = opts.cwd || process.cwd();
+  const timeout = opts.timeout || 60000;
+  const shell = !!opts.shell;
+  const env = opts.env || process.env;
+  const signal = opts.signal || null;
+  const useGroup = process.platform !== 'win32' && !!signal;
+  return new Promise((resolve) => {
+    let stdout = '', stderr = '';
+    let killed = false, aborted = false, settled = false;
+    let timer = null;
+    const proc = spawn(cmd, args || [], { cwd, shell, windowsHide: true, env, detached: useGroup });
+    const killTree = () => {
+      if (process.platform === 'win32') {
+        try {
+          require('child_process').spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 3000 });
+        } catch (e) {}
+        try { proc.kill('SIGKILL'); } catch (e) {}
+        return;
+      }
+      try {
+        if (useGroup) process.kill(-proc.pid, 'SIGKILL');
+        else proc.kill('SIGKILL');
+      } catch (e) {
+        try { proc.kill('SIGKILL'); } catch (e2) {}
+      }
+    };
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onAbort = () => {
+      aborted = true;
+      killTree();
+    };
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
+    proc.stdout.on('data', (d) => { stdout += d.toString(); });
+    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.on('error', (e) => finish({ ok: false, output: 'spawn error: ' + (e.message || e), stdout, stderr }));
+    proc.on('close', (code) => {
+      if (aborted) return finish({ ok: false, aborted: true, output: 'aborted by user', stdout, stderr });
+      if (killed) return finish({ ok: false, output: 'timeout after ' + timeout + 'ms', stdout, stderr });
+      const ok = code === 0;
+      finish({ ok, code, output: (stdout || '') + (stderr ? '\n' + stderr : ''), stdout, stderr });
+    });
+    timer = setTimeout(() => { killed = true; killTree(); }, timeout);
+  });
+}
+
+function isDangerousCmd(cmd) {
+  if (typeof cmd !== 'string') return true;
+  const bad = [/\brm\s+-rf\b/i, /\bdel\s+\/[sqf]/i, /\bformat\b/i, /\bmkfs\b/i, /:\(\)\s*\{/, /\bshutdown\b/i, /\breboot\b/i];
+  return bad.some((r) => r.test(cmd));
+}
+
+module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd };

@@ -1,0 +1,58 @@
+name: re-check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  re-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: QuarScope RE unit and packaging tests
+        run: node --test tests/re_cases.test.js tests/re_cases_api.test.js tests/re_packaging.test.js tests/re_triage.test.js tests/re_triage_parsers.test.js tests/re_triage_formats.test.js tests/re_triage_verify.test.js tests/re_3b.test.js tests/re_3b_golden.test.js tests/re_3c.test.js tests/re_analyzers.test.js tests/backend_setup_policy.test.js
+      - run: node scripts/check-version-consistency.js
+      - run: node -e "const r=require('./src/harness_lint').lint(); console.log(JSON.stringify({ok:r.ok,modules:r.modules,tests:r.tests})); if(!r.ok) process.exit(1)"
+
+  re-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Ensure Inno Setup (ISCC)
+        shell: pwsh
+        run: |
+          $found = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $found) {
+            foreach ($p in @(
+              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+              (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+            )) { if ($p -and (Test-Path -LiteralPath $p)) { $found = $true; break } }
+          }
+          if (-not $found) { choco install innosetup -y --no-progress }
+      - name: Build QuarScope RE installer
+        shell: pwsh
+        run: ./packaging/build-re.ps1
+      - name: Installer smoke (silent install, CLI, /re.html, silent uninstall)
+        shell: pwsh
+        run: ./scripts/smoke-re-installer.ps1
+      - name: Browser smoke for /re.html
+        shell: pwsh
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core
+          node scripts/smoke-re-ui.mjs
+      - name: Upload QuarScope RE installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarscope-re-installer
+          path: |
+            dist/QuarScope-RE-*-Setup.exe
+            dist/QuarScope-RE-*-Setup.exe.sha256
+          if-no-files-found: error
