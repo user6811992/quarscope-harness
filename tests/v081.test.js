@@ -193,6 +193,14 @@ test('v081: package guard catches typosquats and unpinned installs', () => {
   assert.equal(pg.checkCommand('ls -la').decision, 'not-an-install');
 });
 
+test('v081: auto-generated skills are explicit placeholders, not ok:true', () => {
+  const { buildAutoSkillCode } = require('../src/skill_auto');
+  const code = buildAutoSkillCode([{ name: 'read_file' }]);
+  assert.doesNotMatch(code, /return \{ ok: true \}/);
+  assert.match(code, /ok: false/);
+  assert.match(code, /placeholder/);
+});
+
 test('v081: LSP workspace-edit application edits text correctly', () => {
   const lsp = require('../src/lsp');
   const file = path.join(os.tmpdir(), 'quarscope-rename-' + Date.now() + '.js');
