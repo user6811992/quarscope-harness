@@ -808,9 +808,11 @@ async function runAgent(opts) {
       try {
         // The summary is a separate call, so the caller's formatting instruction
         // (for example "end with NEXT: ...") must be carried into it explicitly.
-        const lastAsk = [...msgs].reverse().find((m) => m.role === 'user');
-        const ask = lastAsk && typeof lastAsk.content === 'string' ? lastAsk.content : '';
-        const wantsNext = /NEXT\s*[:：]/i.test(ask);
+        // A bundled skill is appended to the user message; strip that block so
+        // the truncation below cannot push the actual instruction out of view.
+        const rawAsk = [...msgs].reverse().find((m) => m.role === 'user');
+        const ask = rawAsk && typeof rawAsk.content === 'string' ? rawAsk.content.split('\n\n## Skill:')[0] : '';
+        const wantsNext = /NEXT\s*[:：]/i.test(typeof rawAsk.content === 'string' ? rawAsk.content : '');
         const summarySystem = 'You summarize reverse-engineering tool results. Be concise and factual. State what was verified and what was not. Do not call tools.'
           + (wantsNext ? ' The latest instruction asks for a final line beginning "NEXT:"; end your reply with exactly one such line naming the next step.' : '');
         const summaryUser = findings + '\n\nSummarize the findings above in 5 bullets.'
