@@ -30,7 +30,7 @@ of image contents. Container escapes and daemon compromises are out of scope.
 | `QUARSCOPE_SANDBOX` unset, `sandbox:false` | Host execution (explicit/non-profile opt-out). |
 | `sandbox:true` / default profile / `/agent coder` | Container when Docker/Podman is available; if not, deny (fail closed). |
 | `QUARSCOPE_SANDBOX=container` | Container for `run_command`/`run_python`; fail closed if runtime/image is missing. |
-| `QUARSCOPE_SANDBOX=auto` | Container when a runtime exists; otherwise deny. WSL is never selected implicitly. |
+| `QUARSCOPE_SANDBOX=auto` | Container when a runtime and image are available; otherwise deny. WSL is never selected implicitly. |
 | `QUARSCOPE_SANDBOX=wsl` | Explicit WSL2 Linux backend (`wsl.exe`, default distro `Ubuntu`, override `QUARSCOPE_WSL_DISTRO`). Runs Linux commands in the WSL VM with the project on `/mnt/c`; **not a container security boundary** (same Windows user, default drive visibility, network on). Use only when Docker is unavailable and the code is trusted, or as an explicit compatibility mode. |
 | `QUARSCOPE_SANDBOX=restricted` | Explicit non-security fallback: host no-shell/minimal-env path. Not a sandbox boundary. |
 | `QUARSCOPE_SANDBOX=off` | Explicit host escape hatch; not a sandbox. |

@@ -39,6 +39,21 @@ test('sandbox mode resolution respects off/restricted/container/auto', () => {
   }
 });
 
+test('auto returns none when the effective sandbox image is missing', () => {
+  const oldImage = process.env.QUARSCOPE_SANDBOX_IMAGE;
+  const oldMode = process.env.QUARSCOPE_SANDBOX;
+  try {
+    process.env.QUARSCOPE_SANDBOX = 'auto';
+    process.env.QUARSCOPE_SANDBOX_IMAGE = 'qs-definitely-missing-image:latest';
+    assert.equal(sandboxExec.resolveMode({ sandbox: false }), 'none');
+  } finally {
+    if (oldImage === undefined) delete process.env.QUARSCOPE_SANDBOX_IMAGE;
+    else process.env.QUARSCOPE_SANDBOX_IMAGE = oldImage;
+    if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = oldMode;
+  }
+});
+
 test('container sandbox writes project, hides host paths, blocks network and root writes', { skip: !dockerReady }, async () => {
   const dir = tmp('qs-sandbox-exec-');
   fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');

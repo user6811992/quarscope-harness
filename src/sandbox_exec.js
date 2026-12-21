@@ -23,10 +23,24 @@ function detectRuntime() {
     } catch (e) { /* try the next runtime */ }
   }
   runtimeCache = null;
-  return runtimeCache;
-}
+    return runtimeCache;
+  }
 
-function resolveMode(opts) {
+  function sandboxImage() {
+    return process.env.QUARSCOPE_SANDBOX_IMAGE || DEFAULT_IMAGE;
+  }
+
+  function imageAvailable(runtime, image) {
+    if (!runtime) return false;
+    try {
+      execFileSync(runtime, ['image', 'inspect', image], { stdio: 'ignore', timeout: 5000 });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function resolveMode(opts) {
   let requested = process.env.QUARSCOPE_SANDBOX;
   if (!requested) {
     if (opts && opts.sandbox === 'wsl') requested = 'wsl';
@@ -38,10 +52,11 @@ function resolveMode(opts) {
   if (requested === 'restricted') return 'restricted';
   if (requested === 'container') return 'container';
   if (requested === 'wsl') return 'wsl';
-  // auto: container when a runtime exists; otherwise fail closed. WSL is never
-  // selected implicitly because it is a compatibility mode, not a security
-  // boundary equivalent to a container.
-  return detectRuntime() ? 'container' : 'none';
+  // auto: container when a runtime and image are available; otherwise fail
+    // closed. WSL is never selected implicitly because it is a compatibility
+    // mode, not a security boundary equivalent to a container.
+    const runtime = detectRuntime();
+    return runtime && imageAvailable(runtime, sandboxImage()) ? 'container' : 'none';
 }
 
 function toDockerPath(p) {
@@ -156,10 +171,12 @@ function prepareContainer(opts) {
   }
 
   const runtime = detectRuntime();
-  if (!runtime) return { error: 'no container runtime available; refusing to run unsandboxed', sandbox: 'none' };
-  const projectRoot = opts.projectRoot || process.cwd();
-  if (!fs.existsSync(projectRoot)) return { error: 'project root does not exist: ' + projectRoot, sandbox: mode };
-  return { mode, runtime, image: process.env.QUARSCOPE_SANDBOX_IMAGE || DEFAULT_IMAGE, projectRoot };
+    if (!runtime) return { error: 'no container runtime available; refusing to run unsandboxed', sandbox: 'none' };
+    const image = sandboxImage();
+    if (!imageAvailable(runtime, image)) return { error: 'sandbox image not available: ' + image + '; refusing to run unsandboxed', sandbox: 'none' };
+    const projectRoot = opts.projectRoot || process.cwd();
+    if (!fs.existsSync(projectRoot)) return { error: 'project root does not exist: ' + projectRoot, sandbox: mode };
+    return { mode, runtime, image, projectRoot };
 }
 
 function containerArgs(p, command) {
