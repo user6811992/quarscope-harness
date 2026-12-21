@@ -41,14 +41,14 @@ test('npm audit parser rejects invalid JSON', () => {
   assert.match(r.error, /invalid npm audit JSON/);
 });
 
-test('auditProject reports pip/cargo as not wired instead of guessing', async () => {
+test('auditProject reports unsupported pip metadata instead of guessing', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-audit-unsupported-'));
   try {
-    fs.writeFileSync(path.join(dir, 'Cargo.lock'), 'version = 3\n');
+    fs.writeFileSync(path.join(dir, 'pyproject.toml'), '[project]\nname = "x"\n');
     const r = await audit.auditProject(dir);
     assert.equal(r.ok, false);
-    assert.equal(r.ecosystem, 'cargo');
-    assert.match(r.error, /cargo audit is not wired/);
+    assert.equal(r.ecosystem, 'pip');
+    assert.match(r.error, /no requirements\.txt found|not wired/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

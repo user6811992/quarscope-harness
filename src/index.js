@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // src/index.js
 const { VERSION } = require('./version');
-const { resolvePublicPath, tokenMatches } = require('./http_utils');
+const { resolvePublicPath, tokenMatches, extractToken } = require('./http_utils');
 const { detectBackend, getType, getUrl } = require('./backends');
 const db = require('./storage/db');
 const { runAgent: runAgentRaw } = require('./agent/run');
@@ -561,7 +561,11 @@ async function main() {
       const expectedToken = currentToken();
       let patScopes = null;
       if (expectedToken && needsAuth) {
-        const supplied = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') || new URL(req.url, 'http://x').searchParams.get('token') || '';
+        const supplied = extractToken(req).token;
+        if (!supplied && new URL(req.url, 'http://x').searchParams.has('token')) {
+          sendJson(res, 401, { error: 'token_in_query_rejected', hint: 'Use the Authorization: Bearer header; query tokens are disabled.' });
+          return;
+        }
         let authorized = tokenMatches(supplied, expectedToken);
         if (!authorized) {
           // A personal access token may stand in, but only within its scopes.
@@ -1516,7 +1520,9 @@ async function main() {
 
       if (req.method === 'GET' && req.url.split('?')[0] === '/api/stream') {
         const u = new URL(req.url, 'http://x');
-        require('./stream_actions').stream(u.searchParams.get('token'), u.searchParams.get('prompt') || '', res, { projectRoot: projectRootPath() });
+        const supplied = extractToken(req).token;
+        if (!supplied) { sendJson(res, 401, { error: 'unauthorized' }); return; }
+        require('./stream_actions').stream(supplied, u.searchParams.get('prompt') || '', res, { projectRoot: projectRootPath() });
         return;
       }
       if (req.method === 'GET' && req.url.split('?')[0] === '/api/profile') {

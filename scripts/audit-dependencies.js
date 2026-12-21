@@ -45,11 +45,20 @@ function parseArgs(argv) {
       console.log('No vulnerabilities found.');
     } else {
       const c = r.counts;
-      console.log(`Found ${r.total} vulnerability/ies: ${c.critical} critical, ${c.high} high, ${c.moderate} moderate, ${c.low} low.`);
-      const ordered = r.vulnerabilities.slice().sort((a, b) => (RANK[b.severity] - RANK[a.severity]) || a.name.localeCompare(b.name));
+      const summary = [`${c.critical} critical`, `${c.high} high`, `${c.moderate} moderate`, `${c.low} low`];
+      if (c.unknown) summary.push(`${c.unknown} unknown`);
+      console.log(`Found ${r.total} vulnerability/ies: ${summary.join(', ')}.`);
+      const ordered = r.vulnerabilities.slice().sort((a, b) => {
+        const ar = RANK[a.severity] || 0;
+        const br = RANK[b.severity] || 0;
+        return (br - ar) || (a.package || a.name || '').localeCompare(b.package || b.name || '');
+      });
       for (const v of ordered) {
-        console.log(`  ${v.severity.toUpperCase().padEnd(8)} ${v.name}${v.isDirect ? ' (direct)' : ''}  range: ${v.range || 'unknown'}`);
+        const label = v.package || v.name || '(unknown package)';
+        const detail = v.range ? `range: ${v.range}` : (v.version ? `version: ${v.version}` : '');
+        console.log(`  ${v.severity.toUpperCase().padEnd(8)} ${label}${v.isDirect ? ' (direct)' : ''}  ${detail}`);
         if (v.url) console.log(`           ${v.url}`);
+        if (v.fixed && v.fixed.length) console.log(`           fixed: ${v.fixed.join(', ')}`);
       }
     }
     console.log('Advisory only; no packages were installed or modified.');

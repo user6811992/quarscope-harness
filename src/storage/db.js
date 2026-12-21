@@ -2,6 +2,7 @@
 // SQLite persistence (sessions/chats + memories). Tries node:sqlite then better-sqlite3.
 let backend = null;
 let DatabaseCtor = null;
+const { hashToken } = require('../token_hash');
 try {
   const ns = require('node:sqlite');
   DatabaseCtor = ns.DatabaseSync;
@@ -115,6 +116,9 @@ function open(dbPath) {
       db.exec(`CREATE TABLE IF NOT EXISTS graph_nodes (id TEXT PRIMARY KEY, name TEXT, kind TEXT, created TEXT)`);
       db.exec(`CREATE TABLE IF NOT EXISTS graph_edges (a TEXT, b TEXT, relation TEXT, created TEXT)`);
     },
+    function v17() {
+      // Historical placeholder: no schema change; keeps migration indices aligned.
+    },
     function v18() {
       db.exec(`CREATE TABLE IF NOT EXISTS auto_rules (id TEXT PRIMARY KEY, expression TEXT, source TEXT, created TEXT, active INTEGER)`);
     },
@@ -145,6 +149,36 @@ function open(dbPath) {
     },
     function v26() {
       try { db.exec(`ALTER TABLE sessions ADD COLUMN tags TEXT DEFAULT '[]'`); } catch (e) {}
+    },
+    function v27() {
+      // Store only hashes of PATs. Migrate any legacy plaintext rows in place.
+      const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='access_tokens'").get();
+      if (!table) return;
+      const cols = db.prepare('PRAGMA table_info(access_tokens)').all().map((c) => c.name);
+      if (cols.includes('token')) {
+        db.exec('DROP TABLE IF EXISTS access_tokens_migrated');
+        db.exec(`CREATE TABLE access_tokens_migrated (
+          id TEXT PRIMARY KEY,
+          token_hash TEXT NOT NULL UNIQUE,
+          token_prefix TEXT NOT NULL,
+          name TEXT NOT NULL DEFAULT '',
+          scopes TEXT NOT NULL DEFAULT '[]',
+          created TEXT NOT NULL
+        )`);
+        const rows = db.prepare("SELECT id, token, name, scopes, created FROM access_tokens WHERE token IS NOT NULL AND TRIM(token) <> ''").all();
+        const insert = db.prepare('INSERT INTO access_tokens_migrated (id, token_hash, token_prefix, name, scopes, created) VALUES (?,?,?,?,?,?)');
+        for (const r of rows) {
+          insert.run(r.id, hashToken(r.token), String(r.token).slice(0, 8), r.name || '', r.scopes || '[]', r.created || new Date().toISOString());
+        }
+        db.exec('DROP TABLE access_tokens');
+        db.exec('ALTER TABLE access_tokens_migrated RENAME TO access_tokens');
+      } else if (!cols.includes('token_hash')) {
+        throw new Error('access_tokens has neither token nor token_hash; refusing to start');
+      }
+      const finalCols = db.prepare('PRAGMA table_info(access_tokens)').all().map((c) => c.name);
+      if (!finalCols.includes('token_prefix')) db.exec('ALTER TABLE access_tokens ADD COLUMN token_prefix TEXT');
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_tokens_hash ON access_tokens(token_hash)');
+      db.exec("UPDATE access_tokens SET token_prefix = substr(token_hash, 1, 8) WHERE token_prefix IS NULL OR token_prefix = ''");
     },
   ];
   for (let i = currentVersion; i < migrations.length; i++) {

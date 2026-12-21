@@ -3,6 +3,7 @@
 const { runAgent } = require('./agent/run');
 const { assemble } = require('./tools/registry');
 const { projectRootPath } = require('./core/project_root');
+const { extractToken } = require('./http_utils');
 
 const sessions = new Map();
 let sessionCounter = 0;
@@ -212,7 +213,7 @@ function start(port, host) {
   const server = http.createServer((req, res) => {
     const want = expected();
     if (want) {
-      const supplied = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') || (() => { try { return new URL(req.url, 'http://x').searchParams.get('token') || ''; } catch (e) { return ''; } })();
+      const supplied = extractToken(req).token;
       // Constant-time-ish comparison to avoid length leaks.
       let ok = supplied.length === want.length;
       if (ok) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= supplied.charCodeAt(i) ^ want.charCodeAt(i); ok = diff === 0; }

@@ -83,6 +83,61 @@ test('v078: PAT scopes are enforced per route', async () => {
   }
 });
 
+test('v078: tokens in query are rejected by default; header still works', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quarscope-query-token-'));
+  const prevDataDir = process.env.QUARSCOPE_DATA_DIR;
+  const { child, port } = await boot(['--web'], { QUARSCOPE_TOKEN: 'sekret', QUARSCOPE_DATA_DIR: dataDir });
+  try {
+    const query = await request(port, 'GET', '/api/version?token=sekret');
+    assert.equal(query.status, 401);
+    assert.match(query.body, /token_in_query_rejected/);
+
+    const header = await request(port, 'GET', '/api/version', undefined, { Authorization: 'Bearer sekret' });
+    assert.equal(header.status, 200);
+
+    // Mint a real PAT and check both master/PAT query-token paths.
+    process.env.QUARSCOPE_DATA_DIR = dataDir;
+    delete require.cache[require.resolve('../src/storage/db')];
+    delete require.cache[require.resolve('../src/core/config')];
+    delete require.cache[require.resolve('../src/access_tokens')];
+    const db = require('../src/storage/db');
+    if (!db.isOpen()) db.open(path.join(dataDir, 'harness.db'));
+    const pats = require('../src/access_tokens');
+    const pat = pats.mint('query-test', ['read']).token;
+
+    const patQuery = await request(port, 'GET', '/api/version?token=' + encodeURIComponent(pat));
+    assert.equal(patQuery.status, 401);
+    assert.match(patQuery.body, /token_in_query_rejected/);
+    const patHeader = await request(port, 'GET', '/api/version', undefined, { Authorization: 'Bearer ' + pat });
+    assert.equal(patHeader.status, 200);
+  } finally {
+    try { child.kill(); } catch (e) {}
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch (e) {}
+    process.env.QUARSCOPE_DATA_DIR = prevDataDir;
+  }
+});
+
+test('v078: legacy URL token works only with explicit opt-in', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quarscope-url-token-'));
+  const { child, port } = await boot(['--web'], { QUARSCOPE_TOKEN: 'sekret', QUARSCOPE_DATA_DIR: dataDir, QUARSCOPE_ALLOW_URL_TOKEN: '1' });
+  try {
+    const q = await request(port, 'GET', '/api/version?token=sekret');
+    assert.equal(q.status, 200);
+  } finally {
+    try { child.kill(); } catch (e) {}
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch (e) {}
+  }
+});
+
+test('v078: MCP HTTP transports reject URL tokens by default', () => {
+  const mcp = read('src/mcp_server.js');
+  const re = read('src/re_mcp_server.js');
+  assert.match(mcp, /extractToken\(req\)/);
+  assert.doesNotMatch(mcp, /searchParams\.get\('token'\)/);
+  assert.match(re, /extractToken\(req\)/);
+  assert.doesNotMatch(re, /searchParams\.get\('token'\)/);
+});
+
 test('v078: file API enforces the allowlist for reads and writes', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'quarscope-root-'));
   const outside = path.join(os.tmpdir(), 'quarscope-secret-' + Date.now() + '.txt');

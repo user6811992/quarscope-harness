@@ -95,6 +95,57 @@ test('default profile uses the sandbox and default image includes git/python', {
   }
 });
 
+test('WSL adapter maps paths and builds args', () => {
+  assert.equal(sandboxExec.toWslPath('C:\\foo\\bar'), '/mnt/c/foo/bar');
+  assert.equal(sandboxExec.toWslPath('/tmp/proj'), '/tmp/proj');
+  assert.equal(sandboxExec.toWslPath('\\\\server\\share'), null);
+  assert.deepEqual(
+    sandboxExec.buildWslArgs({ distro: 'Ubuntu', projectRoot: 'C:\\proj' }, ['echo', 'hi']),
+    ['-d', 'Ubuntu', '--cd', 'C:/proj', '--', 'echo', 'hi']
+  );
+});
+
+test('WSL backend runs Linux commands and writes the project', { skip: process.platform !== 'win32' || !sandboxExec.isWslAvailable() }, async () => {
+  const old = process.env.QUARSCOPE_SANDBOX;
+  delete process.env.QUARSCOPE_SANDBOX;
+  const dir = tmp('qs-sandbox-wsl-');
+  try {
+    const r = await sandboxExec.runCommand('pwd && echo WSL_OK && touch wsl-probe.txt', { projectRoot: dir, timeout: 30000, sandbox: 'wsl' });
+    assert.equal(r.ok, true, r.output);
+    assert.match(r.output, /WSL_OK/);
+    assert.match(r.output, /\/mnt\/c\//);
+    assert.ok(fs.existsSync(path.join(dir, 'wsl-probe.txt')), 'WSL project write should be visible on host');
+
+    const py = await sandboxExec.runPython('print("PY_OK")', { projectRoot: dir, timeout: 30000, sandbox: 'wsl' });
+    assert.equal(py.ok, true, py.output);
+    assert.match(py.output, /PY_OK/);
+  } finally {
+    if (old === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = old;
+    cleanup(dir);
+  }
+});
+
+test('execCodingTool routes run_command/run_python through WSL when requested', { skip: process.platform !== 'win32' || !sandboxExec.isWslAvailable() }, async () => {
+  const oldMode = process.env.QUARSCOPE_SANDBOX;
+  process.env.QUARSCOPE_SANDBOX = 'wsl';
+  const dir = tmp('qs-sandbox-tool-wsl-');
+  try {
+    const r = await coding.execCodingTool('run_command', { command: 'echo WSL_TOOL_OK && touch wsl-tool.txt' }, dir, { sandbox: true });
+    assert.equal(r.ok, true, r.output);
+    assert.match(r.output, /WSL_TOOL_OK/);
+    assert.ok(fs.existsSync(path.join(dir, 'wsl-tool.txt')));
+
+    const py = await coding.execCodingTool('run_python', { code: 'print("PY_TOOL_OK")' }, dir, { sandbox: true });
+    assert.equal(py.ok, true, py.output);
+    assert.match(py.output, /PY_TOOL_OK/);
+  } finally {
+    if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = oldMode;
+    cleanup(dir);
+  }
+});
+
 test('execCodingTool routes sandboxed run_command/run_python through the container', { skip: !dockerReady }, async () => {
   const oldMode = process.env.QUARSCOPE_SANDBOX;
   const dir = tmp('qs-sandbox-tool-');

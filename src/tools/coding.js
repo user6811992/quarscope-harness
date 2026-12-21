@@ -101,6 +101,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
         allowedDestructive: opts.allowedDestructive || (process.env.QUARSCOPE_ALLOW_DESTRUCTIVE || '').split(',').map((s) => s.trim()).filter(Boolean),
       });
       if (!cmdPolicy.allowed) return { ok: false, output: 'BLOCKED (command policy): ' + cmdPolicy.reason };
+      if (sandboxMode === 'wsl') return sandboxExec.runCommand(cmd, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal, sandbox: 'wsl' });
       if (sandboxMode === 'container') return sandboxExec.runCommand(cmd, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
       if (sandboxMode === 'none') return { ok: false, output: 'BLOCKED: sandbox unavailable; refusing to run unsandboxed (set QUARSCOPE_SANDBOX=off only if you accept host execution)' };
       if (sandboxMode === 'invalid') return { ok: false, output: 'BLOCKED: invalid QUARSCOPE_SANDBOX value' };
@@ -133,7 +134,8 @@ async function execCodingTool(name, args, projectRoot, opts) {
     }
     case 'run_python': {
           const code = String(a.code || '');
-          if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
+          if (sandboxMode === 'wsl') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal, sandbox: 'wsl' });
+      if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
           if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the restricted sandbox; use QUARSCOPE_SANDBOX=off if you accept host execution' };
           if (!code.trim()) return { ok: false, output: 'BLOCKED: empty Python code' };
           const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');

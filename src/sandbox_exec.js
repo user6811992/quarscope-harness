@@ -3,13 +3,14 @@
 // fail-closed: if no runtime/image is available, the command is denied rather
 // than run on the host. QUARSCOPE_SANDBOX=restricted is an explicit,
 // non-security fallback that uses the old no-shell/minimal-env path.
-const { spawn, execSync } = require('child_process');
+const { spawn, execSync, execFileSync } = require('child_process');
 const fs = require('fs');
 
 const DEFAULT_IMAGE = process.env.QUARSCOPE_SANDBOX_IMAGE || 'mcr.microsoft.com/devcontainers/universal:2@sha256:dca6a985ffbbc74007a13b6f56ac0fbbc5febae081350b66e865a5549338134b';
 const DEFAULT_TIMEOUT = 60000;
 const MAX_OUTPUT = 20000;
-const MODES = new Set(['off', 'restricted', 'container', 'auto']);
+const MODES = new Set(['off', 'restricted', 'container', 'auto', 'wsl']);
+const WSL_DISTRO = process.env.QUARSCOPE_WSL_DISTRO || 'Ubuntu';
 
 let runtimeCache;
 function detectRuntime() {
@@ -26,12 +27,20 @@ function detectRuntime() {
 }
 
 function resolveMode(opts) {
-  const requested = process.env.QUARSCOPE_SANDBOX || (opts && opts.sandbox ? 'auto' : 'off');
+  let requested = process.env.QUARSCOPE_SANDBOX;
+  if (!requested) {
+    if (opts && opts.sandbox === 'wsl') requested = 'wsl';
+    else if (opts && opts.sandbox) requested = 'auto';
+    else requested = 'off';
+  }
   if (!MODES.has(requested)) return 'invalid';
   if (requested === 'off') return 'off';
   if (requested === 'restricted') return 'restricted';
   if (requested === 'container') return 'container';
-  // auto: container when a runtime exists; otherwise fail closed.
+  if (requested === 'wsl') return 'wsl';
+  // auto: container when a runtime exists; otherwise fail closed. WSL is never
+  // selected implicitly because it is a compatibility mode, not a security
+  // boundary equivalent to a container.
   return detectRuntime() ? 'container' : 'none';
 }
 
@@ -41,12 +50,110 @@ function toDockerPath(p) {
   return s;
 }
 
+function isWindowsHost() { return process.platform === 'win32'; }
+
+function isWslAvailable() {
+  if (!isWindowsHost()) return false;
+  try {
+    execFileSync('wsl.exe', ['-d', WSL_DISTRO, '--', 'true'], { stdio: 'ignore', timeout: 8000 });
+    return true;
+  } catch (e) { return false; }
+}
+
+function toPosixPath(p) {
+  return String(p || '').split(String.fromCharCode(92)).join('/');
+}
+
+function toWslPath(p) {
+  const raw = String(p || '');
+  if (raw.slice(0, 2) === String.fromCharCode(92, 92)) return null; // UNC paths are not supported
+  const s = toPosixPath(raw);
+  const m = /^([a-zA-Z]):\/(.*)$/.exec(s);
+  if (m) return '/mnt/' + m[1].toLowerCase() + '/' + m[2];
+  if (s.startsWith('/')) return s;
+  return null;
+}
+
+function buildWslArgs(p, command) {
+  const winPath = toPosixPath(p.projectRoot);
+  return ['-d', p.distro, '--cd', winPath, '--', ...command];
+}
+
+function runChild(bin, args, opts, stdin) {
+  const timeout = Math.min(opts.timeout || DEFAULT_TIMEOUT, 300000);
+  const started = Date.now();
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) {
+      resolve({ ok: false, error: String(e.message || e), sandbox: opts.__sandbox || 'unknown', runtime: opts.__runtime || 'unknown', durationMs: Date.now() - started });
+      return;
+    }
+
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    if (stdin != null) child.stdin.end(stdin);
+    else child.stdin.end();
+
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch (e) {}
+      resolve({
+        ok: false,
+        output: (stdout + (stderr ? '\n' + stderr : '')).slice(0, MAX_OUTPUT),
+        error: 'sandbox timeout after ' + timeout + 'ms',
+        exitCode: null,
+        sandbox: opts.__sandbox || 'unknown',
+        runtime: opts.__runtime || 'unknown',
+        durationMs: Date.now() - started,
+      });
+    }, timeout);
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const output = (stdout + (stderr ? '\n' + stderr : '')).slice(0, MAX_OUTPUT);
+      resolve({
+        ok: code === 0,
+        output,
+        exitCode: code,
+        sandbox: opts.__sandbox || 'unknown',
+        runtime: opts.__runtime || 'unknown',
+        durationMs: Date.now() - started,
+      });
+    });
+
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({
+        ok: false,
+        error: String(e.message || e),
+        output: (stdout + (stderr ? '\n' + stderr : '')).slice(0, MAX_OUTPUT),
+        sandbox: opts.__sandbox || 'unknown',
+        runtime: opts.__runtime || 'unknown',
+        durationMs: Date.now() - started,
+      });
+    });
+  });
+}
+
 function prepareContainer(opts) {
   const mode = resolveMode(opts);
   if (mode === 'off') return { error: 'sandbox is off', sandbox: 'off' };
   if (mode === 'restricted') return { error: 'restricted mode is handled by the caller', sandbox: 'restricted' };
   if (mode === 'none') return { error: 'no container runtime available; refusing to run unsandboxed', sandbox: 'none' };
   if (mode === 'invalid') return { error: 'invalid QUARSCOPE_SANDBOX value', sandbox: 'none' };
+
+  if (mode === 'wsl') {
+    // Explicit compatibility backend: WSL2 is a VM, but it is not a container
+    // security boundary (it can see the Windows user's drives by default).
+    if (!isWindowsHost()) return { error: 'WSL backend is Windows-only; refusing to run unsandboxed', sandbox: 'none' };
+    if (!isWslAvailable()) return { error: 'WSL distro "' + WSL_DISTRO + '" is not available; refusing to run unsandboxed', sandbox: 'none' };
+    const projectRoot = opts.projectRoot || process.cwd();
+    if (!fs.existsSync(projectRoot)) return { error: 'project root does not exist: ' + projectRoot, sandbox: mode };
+    return { mode, runtime: 'wsl', distro: WSL_DISTRO, projectRoot, image: null, security: 'compatibility' };
+  }
 
   const runtime = detectRuntime();
   if (!runtime) return { error: 'no container runtime available; refusing to run unsandboxed', sandbox: 'none' };
@@ -137,11 +244,16 @@ function runContainer(p, args, opts, stdin) {
   });
 }
 
+function runWsl(p, command, opts, stdin) {
+  return runChild('wsl.exe', buildWslArgs(p, command), Object.assign({}, opts, { __sandbox: 'wsl', __runtime: 'wsl' }), stdin);
+}
+
 function runCommand(command, opts) {
   opts = opts || {};
   const p = prepareContainer(opts);
   if (p.error) return { ok: false, error: p.error, sandbox: p.sandbox };
   if (typeof command !== 'string' || command.includes('\0')) return { ok: false, error: 'command must be a string without NUL bytes', sandbox: p.mode };
+  if (p.mode === 'wsl') return runWsl(p, ['/bin/sh', '-c', command], opts, null);
   return runContainer(p, containerArgs(p, ['/bin/sh', '-c', command]), opts, null);
 }
 
@@ -150,6 +262,7 @@ function runPython(code, opts) {
   const p = prepareContainer(opts);
   if (p.error) return { ok: false, error: p.error, sandbox: p.sandbox };
   if (typeof code !== 'string' || code.includes('\0')) return { ok: false, error: 'code must be a string without NUL bytes', sandbox: p.mode };
+  if (p.mode === 'wsl') return runWsl(p, ['python3', '-'], opts, code);
   return runContainer(p, containerArgs(p, ['python3', '-']), opts, code);
 }
 
@@ -157,9 +270,11 @@ function isAvailable() {
   const runtime = detectRuntime();
   return {
     runtime,
+    wsl: isWindowsHost() ? isWslAvailable() : false,
+    wslDistro: WSL_DISTRO,
     available: Boolean(runtime),
     image: process.env.QUARSCOPE_SANDBOX_IMAGE || DEFAULT_IMAGE,
   };
 }
 
-module.exports = { resolveMode, runCommand, runPython, prepareContainer, containerArgs, detectRuntime, isAvailable, DEFAULT_IMAGE };
+module.exports = { resolveMode, runCommand, runPython, prepareContainer, containerArgs, detectRuntime, isAvailable, isWslAvailable, toWslPath, buildWslArgs, runWsl, DEFAULT_IMAGE };

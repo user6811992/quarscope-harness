@@ -30,7 +30,8 @@ of image contents. Container escapes and daemon compromises are out of scope.
 | `QUARSCOPE_SANDBOX` unset, `sandbox:false` | Host execution (explicit/non-profile opt-out). |
 | `sandbox:true` / default profile / `/agent coder` | Container when Docker/Podman is available; if not, deny (fail closed). |
 | `QUARSCOPE_SANDBOX=container` | Container for `run_command`/`run_python`; fail closed if runtime/image is missing. |
-| `QUARSCOPE_SANDBOX=auto` | Container when a runtime exists; otherwise deny. |
+| `QUARSCOPE_SANDBOX=auto` | Container when a runtime exists; otherwise deny. WSL is never selected implicitly. |
+| `QUARSCOPE_SANDBOX=wsl` | Explicit WSL2 Linux backend (`wsl.exe`, default distro `Ubuntu`, override `QUARSCOPE_WSL_DISTRO`). Runs Linux commands in the WSL VM with the project on `/mnt/c`; **not a container security boundary** (same Windows user, default drive visibility, network on). Use only when Docker is unavailable and the code is trusted, or as an explicit compatibility mode. |
 | `QUARSCOPE_SANDBOX=restricted` | Explicit non-security fallback: host no-shell/minimal-env path. Not a sandbox boundary. |
 | `QUARSCOPE_SANDBOX=off` | Explicit host escape hatch; not a sandbox. |
 
@@ -55,6 +56,11 @@ profile with `sandbox:false` to opt out.
   file mapping applies. The Docker socket is never mounted.
 - Commands run as `/bin/sh -c` inside the Linux container. Windows-native
   commands (`dir`, `rm`, PowerShell) are not supported in this adapter.
+- WSL mode (`QUARSCOPE_SANDBOX=wsl`) runs Linux commands through `wsl.exe`
+  with the project as the working directory. It writes through `/mnt/c`, runs
+  `run_python` via `python3 -` on stdin, and is routed by
+  `execCodingTool`; it is not a container boundary and does not provide the
+  container's network/root/host-path restrictions.
 
 `run_python` runs in the same container via `python3 -` with code on stdin; it
 does not mount a host temp file. If the selected image lacks `python3`, the
@@ -81,13 +87,19 @@ Verified:
 - `execCodingTool(..., { sandbox: true })` routes `run_command` and `run_python`
   to the container, and their writes reach the project;
 - the default image provides `git`, Node/npm, and Python 3.
+- WSL2 Ubuntu is available on this host: `pwd`, `python3`, project writes, and
+  `execCodingTool` routing through `wsl` were verified. This is a compatibility
+  path, not a security-equivalent sandbox.
 
-`tests/sandbox_exec.test.js` covers these cases (5 tests, all passing here).
+`tests/sandbox_exec.test.js` covers container behavior and the WSL adapter/backend
+(8 tests, all passing here when WSL is available).
 
 ## Limitations / not covered
 
-- No Windows-native command support yet; that needs Windows Sandbox, a Windows
-  container image, or a WSL2 adapter.
+- No native Windows command support yet. Windows Sandbox is not installed or
+  enabled on this host; enabling it is a host/system change. A Windows Sandbox
+  or Windows-container adapter would be needed for PowerShell/native `.exe`
+  commands. WSL mode is Linux-only.
 - No Linux bubblewrap/firejail adapter yet; Docker/Podman is the Linux path.
 - The default image covers git/Node/npm/Python/make/gcc/Go/Java; Rust was not
   verified in the spike. Override `QUARSCOPE_SANDBOX_IMAGE` for other
@@ -97,13 +109,16 @@ Verified:
 - No custom seccomp profile, audit log, or per-command resource accounting yet.
 - The Docker daemon and image supply chain are trusted inputs; this does not
   harden the daemon. The default is a mutable tag; pin a digest for reproducibility.
-- Package lockfile/transitive audit and auth hardening (PAT hashing, URL tokens)
-  remain a separate phase.
+- PAT auth hardening (hashed storage, header-only tokens, migration) and the
+  read-only npm lockfile audit are implemented; pip/cargo audit remains.
+- WSL2 is a compatibility adapter, not a security boundary; native Windows
+  commands still need Windows Sandbox or a Windows container.
 
 ## Next steps
 
-1. Add a Windows/WSL2 adapter for native Windows commands (the current adapter
-   is a Linux container).
+1. Add a Windows Sandbox/Windows-container adapter for native Windows commands
+   (not available/enabled on this host).
 2. Add an allowlisted network/package-cache mode if installs must work offline.
 3. Add audit logging and resource/timeout accounting; test on the target CI.
-4. Then start lockfile/transitive package audit and auth hardening.
+4. Extend package audit to pip/cargo (OSV/pip-audit/cargo audit) and consider
+   opt-in enforcement.

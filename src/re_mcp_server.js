@@ -6,6 +6,7 @@
 // explicit confirmation). No hosted gateway or token relay.
 const path = require('path');
 const { VERSION } = require('./re_product');
+const { extractToken } = require('./http_utils');
 
 const PROFILES = ['analyst', 'case-admin'];
 
@@ -338,7 +339,7 @@ function startHttp(port, host, opts) {
   const server = http.createServer((req, res) => {
     const want = expected();
     if (want) {
-      const supplied = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') || (() => { try { return new URL(req.url, 'http://x').searchParams.get('token') || ''; } catch (e) { return ''; } })();
+      const supplied = extractToken(req).token;
       let ok = supplied.length === want.length;
       if (ok) { let diff = 0; for (let i = 0; i < want.length; i++) diff |= supplied.charCodeAt(i) ^ want.charCodeAt(i); ok = diff === 0; }
       if (!ok) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized' } })); return; }

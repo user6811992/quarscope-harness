@@ -49,17 +49,18 @@ It is designed around three constraints:
   now also denies destructive tools unless `allowDestructive` is set (or
   `QUARSCOPE_ALLOW_DESTRUCTIVE_ALL=true` for a trusted full-auto session).
   `QUARSCOPE_PACKAGE_GUARD=off` disables the install guard for trusted environments.
-- `npm run audit:deps` is a read-only, advisory npm lockfile audit
-  (`--fail-on high` exits nonzero on high/critical). Pip/cargo audit is next;
-  see `docs/DEPENDENCY-AUDIT.md`. It installs or modifies nothing.
+- PATs are stored hashed (SHA-256) and only a prefix is listed; plaintext tokens are returned once by `mint()`. Tokens in URL query strings are rejected unless `QUARSCOPE_ALLOW_URL_TOKEN=1` is explicitly set. See `docs/AUTH-HARDENING.md`.
+- `npm run audit:deps` is a read-only, advisory audit for npm lockfiles, pinned pip requirements, and Cargo.lock (OSV). Ranges/unpinned pip requirements are skipped and reported; Poetry/uv/pyproject parsing remains. It uses `--fail-on high` for a nonzero exit and installs or modifies nothing; see `docs/DEPENDENCY-AUDIT.md`.
 - Container sandbox for `run_command`/`run_python` (Docker/Podman): the project is writable,
   host paths outside it are not mounted, the container root is read-only, and
   networking is off by default. The default profile is sandboxed; use
   `QUARSCOPE_SANDBOX=container`/`auto` explicitly or `/agent coder`. The default
   image is `mcr.microsoft.com/devcontainers/universal:2@sha256:dca6a985ffbbc74007a13b6f56ac0fbbc5febae081350b66e865a5549338134b` (git, Node, npm,
     Python 3, make/gcc, Go, Java); `QUARSCOPE_SANDBOX_IMAGE` overrides it.
-  `QUARSCOPE_SANDBOX=off` opts back to host execution, and `restricted` is an
-  explicit non-security fallback. See `docs/SANDBOX.md`.
+  `QUARSCOPE_SANDBOX=off` opts back to host execution, `restricted` is an
+    explicit non-security fallback, and `QUARSCOPE_SANDBOX=wsl` explicitly opts
+    into a WSL2 Linux backend (compatibility only; not a container security
+    boundary). See `docs/SANDBOX.md`.
 - Undo: every approved write or delete is snapshotted first. The newest 100
   snapshots live in `data/rollback/`; restoring consumes one.
 - Session plan: the `todo_write` tool stores a checklist per session, shown as
