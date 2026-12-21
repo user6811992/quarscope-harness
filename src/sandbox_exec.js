@@ -10,7 +10,7 @@ const DEFAULT_IMAGE = process.env.QUARSCOPE_SANDBOX_IMAGE || 'mcr.microsoft.com/
 const DEFAULT_TIMEOUT = 60000;
 const MAX_OUTPUT = 20000;
 const MODES = new Set(['off', 'restricted', 'container', 'auto', 'wsl']);
-const WSL_DISTRO = process.env.QUARSCOPE_WSL_DISTRO || 'Ubuntu';
+function wslDistro() { return process.env.QUARSCOPE_WSL_DISTRO || 'Ubuntu'; }
 
 let runtimeCache;
 function detectRuntime() {
@@ -55,7 +55,7 @@ function isWindowsHost() { return process.platform === 'win32'; }
 function isWslAvailable() {
   if (!isWindowsHost()) return false;
   try {
-    execFileSync('wsl.exe', ['-d', WSL_DISTRO, '--', 'true'], { stdio: 'ignore', timeout: 8000 });
+    execFileSync('wsl.exe', ['-d', wslDistro(), '--', 'true'], { stdio: 'ignore', timeout: 8000 });
     return true;
   } catch (e) { return false; }
 }
@@ -149,10 +149,10 @@ function prepareContainer(opts) {
     // Explicit compatibility backend: WSL2 is a VM, but it is not a container
     // security boundary (it can see the Windows user's drives by default).
     if (!isWindowsHost()) return { error: 'WSL backend is Windows-only; refusing to run unsandboxed', sandbox: 'none' };
-    if (!isWslAvailable()) return { error: 'WSL distro "' + WSL_DISTRO + '" is not available; refusing to run unsandboxed', sandbox: 'none' };
+    if (!isWslAvailable()) return { error: 'WSL distro "' + wslDistro() + '" is not available; refusing to run unsandboxed', sandbox: 'none' };
     const projectRoot = opts.projectRoot || process.cwd();
     if (!fs.existsSync(projectRoot)) return { error: 'project root does not exist: ' + projectRoot, sandbox: mode };
-    return { mode, runtime: 'wsl', distro: WSL_DISTRO, projectRoot, image: null, security: 'compatibility' };
+    return { mode, runtime: 'wsl', distro: wslDistro(), projectRoot, image: null, security: 'compatibility' };
   }
 
   const runtime = detectRuntime();
@@ -271,7 +271,7 @@ function isAvailable() {
   return {
     runtime,
     wsl: isWindowsHost() ? isWslAvailable() : false,
-    wslDistro: WSL_DISTRO,
+    wslDistro: wslDistro(),
     available: Boolean(runtime),
     image: process.env.QUARSCOPE_SANDBOX_IMAGE || DEFAULT_IMAGE,
   };

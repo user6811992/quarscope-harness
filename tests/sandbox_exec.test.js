@@ -126,6 +126,26 @@ test('WSL backend runs Linux commands and writes the project', { skip: process.p
   }
 });
 
+test('WSL missing distro fails closed instead of falling back to host', { skip: process.platform !== 'win32' || !sandboxExec.isWslAvailable() }, async () => {
+  const oldDistro = process.env.QUARSCOPE_WSL_DISTRO;
+  const oldMode = process.env.QUARSCOPE_SANDBOX;
+  const dir = tmp('qs-sandbox-wsl-missing-');
+  try {
+    process.env.QUARSCOPE_WSL_DISTRO = 'definitely-not-a-distro';
+    delete process.env.QUARSCOPE_SANDBOX;
+    const r = await sandboxExec.runCommand('touch should-not-run-on-host', { projectRoot: dir, timeout: 30000, sandbox: 'wsl' });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /not available/);
+    assert.equal(fs.existsSync(path.join(dir, 'should-not-run-on-host')), false);
+  } finally {
+    if (oldDistro === undefined) delete process.env.QUARSCOPE_WSL_DISTRO;
+    else process.env.QUARSCOPE_WSL_DISTRO = oldDistro;
+    if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = oldMode;
+    cleanup(dir);
+  }
+});
+
 test('execCodingTool routes run_command/run_python through WSL when requested', { skip: process.platform !== 'win32' || !sandboxExec.isWslAvailable() }, async () => {
   const oldMode = process.env.QUARSCOPE_SANDBOX;
   process.env.QUARSCOPE_SANDBOX = 'wsl';

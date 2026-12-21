@@ -92,7 +92,7 @@ Verified:
   path, not a security-equivalent sandbox.
 
 `tests/sandbox_exec.test.js` covers container behavior and the WSL adapter/backend
-(8 tests, all passing here when WSL is available).
+(9 tests, all passing here when WSL is available).
 
 ## Limitations / not covered
 
