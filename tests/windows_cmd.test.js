@@ -6,6 +6,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
+const cmd = process.env.ComSpec || 'cmd';
 
 test('packaging/windows/quarscope-harness.cmd parses and launches node', { skip: process.platform !== 'win32' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-cmd-'));
@@ -20,7 +21,7 @@ test('packaging/windows/quarscope-harness.cmd parses and launches node', { skip:
       name: 'qs-cmd-test', version: '1.0.0', private: true,
       scripts: { preinstall: 'node scripts/check-node.js' },
     }));
-    const r = spawnSync('cmd', ['/c', 'quarscope-harness.cmd', '--version'], {
+    const r = spawnSync(cmd, ['/c', path.join(dir, 'quarscope-harness.cmd'), '--version'], {
       cwd: dir,
       env: Object.assign({}, process.env, { QUARSCOPE_DATA_DIR: data, npm_config_cache: path.join(data, 'npm-cache'), npm_config_update_notifier: 'false' }),
       encoding: 'utf8',

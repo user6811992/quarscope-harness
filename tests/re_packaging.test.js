@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
+const cmd = process.env.ComSpec || 'cmd';
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 test('QuarScope RE product identity and installer are separate from Harness', () => {
@@ -222,7 +223,7 @@ test('packaging/re/windows/quarscope-re.cmd launches the standalone CLI', { skip
     fs.copyFileSync(path.join(ROOT, 'packaging', 're', 'windows', 'quarscope-re.cmd'), path.join(dir, 'quarscope-re.cmd'));
     fs.copyFileSync(path.join(ROOT, 'bin', 'quarscope-re.js'), path.join(dir, 'bin', 'quarscope-re.js'));
     fs.copyFileSync(path.join(ROOT, 'src', 're_product.js'), path.join(dir, 'src', 're_product.js'));
-    const r = spawnSync('cmd', ['/c', 'quarscope-re.cmd', '--version'], {
+    const r = spawnSync(cmd, ['/c', path.join(dir, 'quarscope-re.cmd'), '--version'], {
       cwd: dir,
       env: Object.assign({}, process.env, { QUARSCOPE_DATA_DIR: data }),
       encoding: 'utf8',
