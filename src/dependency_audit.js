@@ -174,7 +174,9 @@ async function osvQuery(packages, opts) {
 
 function osvSeverity(v) {
   const s = v && v.database_specific && v.database_specific.severity;
-  return s ? String(s).toLowerCase() : 'unknown';
+  if (!s) return 'unknown';
+  const t = String(s).toLowerCase();
+  return ['low', 'moderate', 'high', 'critical'].includes(t) ? t : 'unknown';
 }
 
 async function auditPackages(packages, opts) {

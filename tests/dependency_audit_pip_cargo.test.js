@@ -121,6 +121,30 @@ test('parsePyprojectDependencies reads single-line and multi-line arrays', () =>
   assert.match(skipped[0].raw, /foo>=/);
 });
 
+test('auditPackages maps unrecognized severity to unknown', async () => {
+  const original = global.fetch;
+  global.fetch = async (url, opts) => ({
+    ok: true,
+    json: async () => ({
+      results: [{
+        vulns: [{
+          id: 'GHSA-unknown',
+          summary: 'Unknown severity',
+          database_specific: { severity: 'URGENT' },
+          affected: [{ package: { name: 'demo', ecosystem: 'PyPI' }, ranges: [{ events: [{ fixed: '2.0.0' }] }] }],
+        }],
+      }],
+    }),
+  });
+  try {
+    const r = await audit.auditPackages([{ name: 'demo', version: '1.0.0', ecosystem: 'PyPI' }]);
+    assert.equal(r.counts.unknown, 1);
+    assert.equal(r.counts.high, 0);
+  } finally {
+    global.fetch = original;
+  }
+});
+
 test('auditProject uses poetry.lock through OSV', async () => {
   const original = global.fetch;
   global.fetch = async (url, opts) => {
