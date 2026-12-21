@@ -301,6 +301,50 @@ test('approved writes record a successful internal rollback entry', async () => 
   } finally { backends.backendChat = orig; cleanup(dir); }
 });
 
+test('full-auto denies destructive run_command unless allowDestructive', async () => {
+  const orig = backends.backendChat;
+  const dir = tmp('qs-strict-dest-');
+  try {
+    spawnSync('git', ['init', '-q', dir], { stdio: 'ignore' });
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');
+    let calls = 0;
+    backends.backendChat = async () => {
+      calls += 1;
+      if (calls === 1) return { data: { message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'run_command', arguments: JSON.stringify({ command: 'git add keep.txt' }) } }] } } };
+      return { data: { message: { content: 'done' } } };
+    };
+    const res = await runAgent({
+      model: 'test', messages: [{ role: 'user', content: 'stage it' }], projectRoot: dir,
+      approvalMode: 'full-auto', autoApprove: false, allowDestructive: false,
+      includeCoding: true, maxIterations: 2, onEvent: () => {},
+    });
+    assert.match(JSON.stringify(res.toolLog), /denied/);
+    assert.equal(spawnSync('git', ['-C', dir, 'ls-files', '--', 'keep.txt']).stdout, '');
+  } finally { backends.backendChat = orig; cleanup(dir); }
+});
+
+test('full-auto with allowDestructive executes the destructive command', async () => {
+  const orig = backends.backendChat;
+  const dir = tmp('qs-strict-allow-');
+  try {
+    spawnSync('git', ['init', '-q', dir], { stdio: 'ignore' });
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');
+    let calls = 0;
+    backends.backendChat = async () => {
+      calls += 1;
+      if (calls === 1) return { data: { message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'run_command', arguments: JSON.stringify({ command: 'git add keep.txt' }) } }] } } };
+      return { data: { message: { content: 'done' } } };
+    };
+    const res = await runAgent({
+      model: 'test', messages: [{ role: 'user', content: 'stage it' }], projectRoot: dir,
+      approvalMode: 'full-auto', autoApprove: false, allowDestructive: true,
+      includeCoding: true, maxIterations: 2, onEvent: () => {},
+    });
+    assert.ok(res.toolLog.some((t) => t.name === 'run_command' && !(t.denied === true)), 'run_command should execute');
+    assert.equal(spawnSync('git', ['-C', dir, 'ls-files', '--', 'keep.txt']).stdout.toString().trim(), 'keep.txt');
+  } finally { backends.backendChat = orig; cleanup(dir); }
+});
+
 test('large tool output gets a truncation marker', async () => {
   const orig = backends.backendChat;
   const oldLimit = process.env.QUARSCOPE_TOOL_OUTPUT_CHARS;

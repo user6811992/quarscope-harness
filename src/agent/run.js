@@ -71,6 +71,7 @@ async function runAgent(opts) {
     tokenBudgetTotal = 0,
     approvalHandler = null,
     autoApprove = false,
+    allowDestructive = false,
     approvalMode = null,
     autoCommit = false,
     sandbox = false,
@@ -109,6 +110,7 @@ async function runAgent(opts) {
     allowShell = false,
     autoSkills = true,
   } = opts;
+  const allowDestructiveEnabled = allowDestructive === true || process.env.QUARSCOPE_ALLOW_DESTRUCTIVE_ALL === 'true';
 
   // project root allowlist
   const allowlist = (process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -122,10 +124,10 @@ async function runAgent(opts) {
   let totalTokensRef = 0;
   const capture = (finalText) => { try { require('../observability').captureRun({ model, prompt: (messages || []).map((m) => (typeof m.content === 'string' ? m.content : '')).join(' ').slice(0, 500), final: finalText || '', toolLog, tokenStats: { total: totalTokensRef }, durationMs: Date.now() - runStart }); } catch (e) {} };
   const effectiveAuto = (name) => {
-    if (approvalMode === 'full-auto') return true;
+    if (approvalMode === 'full-auto') return !DESTRUCTIVE.has(name) || allowDestructiveEnabled;
     if (approvalMode === 'auto-edit') return !DESTRUCTIVE.has(name);
     if (approvalMode === 'suggest') return false;
-    return !!autoApprove;
+    return !!autoApprove && (!DESTRUCTIVE.has(name) || allowDestructiveEnabled);
   };
   const toolLog = [];
   let msgs = [...(messages || [])];
@@ -564,11 +566,11 @@ async function runAgent(opts) {
             const profilesMod = require('../agents/profiles');
             const subProfile = profilesMod.getProfile(args.agent || 'default');
             const subMsgs = msgs.filter((m) => m.role !== 'tool').concat([{ role: 'user', content: args.instruction || '' }]);
-            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, approvalHandler, endpoint, depth: depth + 1 });
+            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
         } else if (Array.isArray(backgroundTools) && backgroundTools.includes(name)) {
-          const r = await bgPool.run(name, async (log) => coding.execCodingTool(name, args, projectRoot, { sandbox, offline, allowDestructive: autoApprove }), 250);
+          const r = await bgPool.run(name, async (log) => coding.execCodingTool(name, args, projectRoot, { sandbox, offline, allowDestructive: allowDestructiveEnabled }), 250);
           if (r.pending) {
             result = { ok: true, output: JSON.stringify({ pending: true, taskId: r.taskId, message: 'background task started' }) };
           } else {
