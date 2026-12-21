@@ -226,12 +226,115 @@ async function auditPackages(packages, opts) {
   };
 }
 
+
+
+function parseTomlPackages(text) {
+  const packages = [];
+  for (const block of String(text || '').split(/\[\[package\]\]/).slice(1)) {
+    const name = /^\s*name\s*=\s*"([^"]*)"/m.exec(block);
+    const version = /^\s*version\s*=\s*"([^"]*)"/m.exec(block);
+    if (name && version) packages.push({ name: name[1], version: version[1] });
+  }
+  return packages;
+}
+
+function extractTomlStrings(body) {
+  const out = [];
+  let quote = null;
+  let escaped = false;
+  let cur = '';
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      if (escaped) { cur += ch; escaped = false; }
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) { out.push(cur); cur = ''; quote = null; }
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch; cur = '';
+    } else if (ch === '#' ) {
+      while (i < body.length && body[i] !== '\n') i++;
+    } else if (ch === ',' || /\s/.test(ch)) {
+      if (cur.trim()) out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+function extractTomlArray(text, key) {
+  const re = new RegExp('^\\s*' + key + '\\s*=\\s*', 'm');
+  const m = re.exec(text);
+  if (!m) return null;
+  const start = m.index + m[0].length;
+  if (text[start] !== '[') return null;
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '#') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (ch === '[') depth++;
+    else if (ch === ']') {
+      depth--;
+      if (depth === 0) return extractTomlStrings(text.slice(start + 1, i));
+    }
+  }
+  return null;
+}
+
+
+function parsePyprojectDependencies(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  let start = -1;
+  let end = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*\[project\]\s*$/.test(lines[i])) { start = i; continue; }
+    if (start >= 0 && /^\s*\[[^\]]*\]\s*$/.test(lines[i])) { end = i; break; }
+  }
+  if (start < 0) return { pinned: [], skipped: [] };
+  const section = lines.slice(start, end).join('\n');
+  const deps = extractTomlArray(section, 'dependencies');
+  if (!deps) return { pinned: [], skipped: [] };
+  return parseRequirements(deps.join('\n'));
+}
+
 async function auditPipProject(root, opts) {
+  const lockFile = ['poetry.lock', 'uv.lock'].find((f) => fs.existsSync(path.join(root, f)));
+  if (lockFile) {
+    const packages = parseTomlPackages(fs.readFileSync(path.join(root, lockFile), 'utf8'));
+    if (!packages.length) return { ok: false, ecosystem: 'pip', error: 'no packages parsed from ' + lockFile };
+    const r = await auditPackages(packages.map((p) => ({ name: p.name, version: p.version, ecosystem: 'PyPI' })), opts);
+    if (!r.ok) return r;
+    return Object.assign({}, r, { root, sourceFile: lockFile });
+  }
+
+  if (fs.existsSync(path.join(root, 'pyproject.toml'))) {
+    const { pinned, skipped } = parsePyprojectDependencies(fs.readFileSync(path.join(root, 'pyproject.toml'), 'utf8'));
+    if (!pinned.length) {
+      return { ok: false, ecosystem: 'pip', error: 'no pinned dependencies found in pyproject.toml' + (skipped.length ? '; skipped: ' + skipped.length : ''), skipped };
+    }
+    const r = await auditPackages(pinned.map((p) => ({ name: p.name, version: p.version, ecosystem: 'PyPI' })), opts);
+    if (!r.ok) return r;
+    return Object.assign({}, r, { root, sourceFile: 'pyproject.toml', skipped });
+  }
+
   const reqFiles = fs.existsSync(path.join(root, 'requirements.txt'))
     ? ['requirements.txt']
     : fs.readdirSync(root).filter((f) => /^requirements.*\.txt$/i.test(f)).sort();
   if (!reqFiles.length) {
-    return { ok: false, ecosystem: 'pip', error: 'no requirements.txt found; pyproject/poetry/uv lock parsing is not wired yet' };
+    return { ok: false, ecosystem: 'pip', error: 'no requirements.txt or supported pip lockfile/pyproject found in ' + root };
   }
   const file = reqFiles[0];
   const { pinned, skipped } = parseRequirements(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -270,4 +373,4 @@ function auditProject(projectRoot, opts) {
   return Promise.resolve({ ok: false, error: 'no supported lockfile (npm, Cargo.lock, or requirements.txt) found in ' + root });
 }
 
-module.exports = { SEVERITIES, parseNpmAuditJson, auditNpmProject, parseRequirements, parseCargoLock, auditPackages, auditPipProject, auditCargoProject, auditProject };
+module.exports = { SEVERITIES, parseNpmAuditJson, auditNpmProject, parseRequirements, parseCargoLock, parseTomlPackages, parsePyprojectDependencies, extractTomlArray, extractTomlStrings, auditPackages, auditPipProject, auditCargoProject, auditProject };

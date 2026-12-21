@@ -48,7 +48,7 @@ test('auditProject reports unsupported pip metadata instead of guessing', async 
     const r = await audit.auditProject(dir);
     assert.equal(r.ok, false);
     assert.equal(r.ecosystem, 'pip');
-    assert.match(r.error, /no requirements\.txt found|not wired/);
+    assert.match(r.error, /no pinned dependencies found in pyproject\.toml/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

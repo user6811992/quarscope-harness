@@ -1,6 +1,6 @@
 # Dependency lockfile audit (phase 1)
 
-Status: read-only, advisory audit for npm (`npm audit`), pip pinned requirements, and Cargo.lock (OSV). Ranges/unpinned requirements are reported as skipped rather than guessed.
+Status: read-only, advisory audit for npm (`npm audit`), pip pinned requirements/poetry.lock/uv.lock/pyproject direct dependencies, and Cargo.lock (OSV). Ranges/unpinned requirements are reported as skipped rather than guessed.
 
 ## Command
 
@@ -19,11 +19,12 @@ modify packages.
 
 - npm: requires `package.json` and `package-lock.json`/`npm-shrinkwrap.json`,
   runs `npm audit --json --package-lock-only`, and normalizes v1/v2 output.
-- pip: reads the first `requirements*.txt`, parses exact `==`/`===` pins (including
-  extras), and queries OSV's PyPI ecosystem. Ranges/unpinned requirements and
-  pip options (`-r`, `-e`, URLs) are skipped and reported. `pyproject.toml`,
-  `poetry.lock`, and `uv.lock` are detected only as unsupported until lock parsing
-  is added.
+- pip: reads the first `requirements*.txt`, parses exact `==`/`===` pins
+  (including extras), and queries OSV's PyPI ecosystem. Poetry/uv lockfiles are
+  parsed for `[[package]]` name/version blocks; `pyproject.toml` direct
+  dependencies are parsed from the `[project] dependencies` TOML array
+  (single- or multi-line, comments allowed). Ranges/unpinned requirements and
+  pip options (`-r`, `-e`, URLs) are skipped and reported.
 - Cargo: reads `Cargo.lock`, parses `[[package]]` name/version blocks, and queries
   OSV's Crates.io ecosystem (transitive dependencies included).
 - OSV query batches are sent 200 packages at a time; pagination is rejected with
@@ -35,8 +36,8 @@ modify packages.
 
 ## Not covered yet
 
-- Poetry/uv lock parsing and pyproject dependency extraction; ranges/unpinned
-  pip requirements are skipped (not resolved).
+- Ranges/unpinned pip requirements are skipped (not resolved); optional
+  dependency groups and environment markers are not expanded.
 - Malicious-package heuristics, transitive reachability, and registry-specific
   controls; OSV coverage depends on advisories existing for the ecosystem.
 - The npm path still uses `npm audit`; pip/Cargo use OSV directly. No install,

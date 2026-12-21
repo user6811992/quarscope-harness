@@ -83,6 +83,85 @@ test('auditPackages normalizes OSV findings, fixed versions, and severity', asyn
   }
 });
 
+test('parseTomlPackages reads poetry/uv-style package blocks', () => {
+  const text = `
+    [[package]]
+    name = "requests"
+    version = "2.31.0"
+
+    [[package]]
+    name = "urllib3"
+    version = "2.2.1"
+  `;
+  assert.deepEqual(audit.parseTomlPackages(text), [
+    { name: 'requests', version: '2.31.0' },
+    { name: 'urllib3', version: '2.2.1' },
+  ]);
+});
+
+test('parsePyprojectDependencies reads single-line and multi-line arrays', () => {
+  const text = `
+    [project]
+    name = "demo"
+    dependencies = [
+      "django==4.2.1", # direct pin
+      "foo>=1.0",
+      "bar===1.2.3",
+    ]
+
+    [project.optional-dependencies]
+    dev = ["pytest>=8"]
+  `;
+  const { pinned, skipped } = audit.parsePyprojectDependencies(text);
+  assert.deepEqual(pinned.map((p) => [p.name, p.version]), [
+    ['django', '4.2.1'],
+    ['bar', '1.2.3'],
+  ]);
+  assert.equal(skipped.length, 1);
+  assert.match(skipped[0].raw, /foo>=/);
+});
+
+test('auditProject uses poetry.lock through OSV', async () => {
+  const original = global.fetch;
+  global.fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    return {
+      ok: true,
+      json: async () => ({
+        results: body.queries.map((q) => ({
+          vulns: [{
+            id: 'GHSA-poetry',
+            summary: 'Poetry lock finding',
+            database_specific: { severity: 'MODERATE' },
+            affected: [{
+              package: { name: q.package.name, ecosystem: q.package.ecosystem },
+              ranges: [{ events: [{ fixed: '3.3.3' }] }],
+            }],
+          }],
+        })),
+      }),
+    };
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-audit-poetry-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'poetry.lock'), `
+      [[package]]
+      name = "demo"
+      version = "1.2.3"
+    `);
+    const r = await audit.auditProject(dir);
+    assert.equal(r.ok, true);
+    assert.equal(r.ecosystem, 'PyPI');
+    assert.equal(r.total, 1);
+    assert.equal(r.vulnerabilities[0].package, 'demo');
+    assert.deepEqual(r.vulnerabilities[0].fixed, ['3.3.3']);
+    assert.equal(r.sourceFile, 'poetry.lock');
+  } finally {
+    global.fetch = original;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('auditProject dispatches Cargo.lock and pinned requirements through OSV', async () => {
   const original = global.fetch;
   global.fetch = async (url, opts) => {
