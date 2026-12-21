@@ -49,6 +49,9 @@ It is designed around three constraints:
   now also denies destructive tools unless `allowDestructive` is set (or
   `QUARSCOPE_ALLOW_DESTRUCTIVE_ALL=true` for a trusted full-auto session).
   `QUARSCOPE_PACKAGE_GUARD=off` disables the install guard for trusted environments.
+- `npm run audit:deps` is a read-only, advisory npm lockfile audit
+  (`--fail-on high` exits nonzero on high/critical). Pip/cargo audit is next;
+  see `docs/DEPENDENCY-AUDIT.md`. It installs or modifies nothing.
 - Container sandbox for `run_command`/`run_python` (Docker/Podman): the project is writable,
   host paths outside it are not mounted, the container root is read-only, and
   networking is off by default. The default profile is sandboxed; use
