@@ -50,7 +50,7 @@ It is designed around three constraints:
   `QUARSCOPE_ALLOW_DESTRUCTIVE_ALL=true` for a trusted full-auto session).
   `QUARSCOPE_PACKAGE_GUARD=off` disables the install guard for trusted environments.
 - PATs are stored hashed (SHA-256) and only a prefix is listed; plaintext tokens are returned once by `mint()`. Tokens in URL query strings are rejected unless `QUARSCOPE_ALLOW_URL_TOKEN=1` is explicitly set. See `docs/AUTH-HARDENING.md`.
-- `npm run audit:deps` is a read-only, advisory audit for npm lockfiles, pinned pip requirements, and Cargo.lock (OSV). Ranges/unpinned pip requirements are skipped and reported; Poetry/uv locks and pyproject direct dependencies are supported. It uses `--fail-on high` for a nonzero exit and installs or modifies nothing; see `docs/DEPENDENCY-AUDIT.md`.
+- `npm run audit:deps` is a read-only, advisory audit for npm lockfiles, pinned pip requirements, and Cargo.lock (OSV). Ranges/unpinned pip requirements are skipped and reported; Poetry/uv locks and pyproject direct dependencies are supported. Default is advisory (exit 0); `--enforce` or `--fail-on any` exits 1 on any finding including unknown severity, while `--fail-on high` keeps the severity threshold. `QUARSCOPE_AUDIT_ENFORCE=1` adds an opt-in pre-execution gate for `run_command`/`run_python` (default threshold `high`, configurable with `QUARSCOPE_AUDIT_FAIL_ON`; audit failures block, projects without a supported lockfile skip). See `docs/DEPENDENCY-AUDIT.md`.
 - Container sandbox for `run_command`/`run_python` (Docker/Podman): the project is writable,
   host paths outside it are not mounted, the container root is read-only, and
   networking is off by default. The default profile is sandboxed; use

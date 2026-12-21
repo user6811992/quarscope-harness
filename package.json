@@ -42,6 +42,7 @@
     "lint": "node scripts/run-lint.js",
     "check:version": "node scripts/check-version-consistency.js",
     "audit:deps": "node scripts/audit-dependencies.js",
+    "audit:deps:enforce": "node scripts/audit-dependencies.js --enforce",
     "eval": "node scripts/eval.js --set evals/harness.json --context README.md",
     "eval:tools": "node scripts/eval_tools.js --set evals/tools.json",
     "eval:harbor": "node scripts/eval_harbor.js --set evals/re_golden.json",

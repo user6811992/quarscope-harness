@@ -110,7 +110,9 @@ Verified:
 - The Docker daemon and image supply chain are trusted inputs; this does not
   harden the daemon. The default is a mutable tag; pin a digest for reproducibility.
 - PAT auth hardening (hashed storage, header-only tokens, migration) and the
-  read-only npm lockfile audit are implemented; pip/cargo audit remains.
+  read-only dependency audit (npm, pip, Cargo, Poetry/uv, pyproject) with an
+  opt-in pre-execution gate are implemented; reachability/malicious-package
+  checks remain.
 - WSL2 is a compatibility adapter, not a security boundary; native Windows
   commands still need Windows Sandbox or a Windows container.
 
@@ -120,5 +122,5 @@ Verified:
    (not available/enabled on this host).
 2. Add an allowlisted network/package-cache mode if installs must work offline.
 3. Add audit logging and resource/timeout accounting; test on the target CI.
-4. Extend package audit to pip/cargo (OSV/pip-audit/cargo audit) and consider
-   opt-in enforcement.
+4. Extend package audit reachability/malicious-package checks; the opt-in
+   pre-execution audit gate is implemented (`QUARSCOPE_AUDIT_ENFORCE=1`).

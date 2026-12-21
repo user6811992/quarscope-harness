@@ -4,6 +4,7 @@ const path = require('path');
 const security = require('../core/security');
 const packageGuard = require('../package_guard');
 const sandboxExec = require('../sandbox_exec');
+const auditGate = require('../audit_gate');
 const isDangerousCmd = security.isDangerousCmd;
 
 function targetPath(projectRoot, p, opts) {
@@ -13,6 +14,22 @@ function targetPath(projectRoot, p, opts) {
 
 function pathOpts(opts, extra) {
   return Object.assign({ extraRoots: opts && opts.allowedRoots }, extra || {});
+}
+
+async function auditBlock(projectRoot, opts) {
+  if (!auditGate.isEnabled({ enforce: opts.auditEnforce })) return null;
+  const gate = await auditGate.checkProject(projectRoot, {
+    enforce: opts.auditEnforce !== false,
+    failOn: opts.auditFailOn || process.env.QUARSCOPE_AUDIT_FAIL_ON || 'high',
+    auditProject: opts.auditProject,
+  });
+  if (gate.ok) return null;
+  const details = (gate.blocking || []).slice(0, 5).map(auditGate.describeFinding).join('; ');
+  return {
+    ok: false,
+    output: 'BLOCKED (audit): ' + (gate.error || (details ? 'findings: ' + details : 'vulnerabilities at or above ' + gate.failOn)) +
+      (gate.root ? ' [' + gate.root + ']' : ''),
+  };
 }
 
 async function execCodingTool(name, args, projectRoot, opts) {
@@ -91,8 +108,10 @@ async function execCodingTool(name, args, projectRoot, opts) {
     }
     case 'run_command': {
       const cmd = String(a.command == null ? '' : a.command);
-      if (!cmd.trim()) return { ok: false, output: 'BLOCKED: empty command' };
-      if (opts.packageGuard !== false && process.env.QUARSCOPE_PACKAGE_GUARD !== 'off') {
+            if (!cmd.trim()) return { ok: false, output: 'BLOCKED: empty command' };
+            const auditBlocked = await auditBlock(projectRoot, opts);
+            if (auditBlocked) return auditBlocked;
+            if (opts.packageGuard !== false && process.env.QUARSCOPE_PACKAGE_GUARD !== 'off') {
         const guard = packageGuard.checkCommand(cmd);
         if (guard.decision === 'deny') return { ok: false, output: 'BLOCKED (package guard): ' + guard.reasons.join('; ') };
       }
@@ -134,8 +153,10 @@ async function execCodingTool(name, args, projectRoot, opts) {
     }
     case 'run_python': {
           const code = String(a.code || '');
+          const auditBlocked = await auditBlock(projectRoot, opts);
+          if (auditBlocked) return auditBlocked;
           if (sandboxMode === 'wsl') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal, sandbox: 'wsl' });
-      if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
+          if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
           if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the restricted sandbox; use QUARSCOPE_SANDBOX=off if you accept host execution' };
           if (!code.trim()) return { ok: false, output: 'BLOCKED: empty Python code' };
           const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
