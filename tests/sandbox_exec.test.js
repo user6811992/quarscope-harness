@@ -7,11 +7,12 @@ const { execSync } = require('child_process');
 
 const sandboxExec = require('../src/sandbox_exec');
 const coding = require('../src/tools/coding');
+const profiles = require('../src/agents/profiles');
 
 const dockerReady = (() => {
   try {
     execSync('docker --version', { stdio: 'ignore', timeout: 5000 });
-    execSync('docker image inspect node:24.24.0-bookworm-slim', { stdio: 'ignore', timeout: 5000 });
+    execSync('docker image inspect ' + sandboxExec.DEFAULT_IMAGE, { stdio: 'ignore', timeout: 5000 });
     return true;
   } catch (e) {
     return false;
@@ -81,7 +82,20 @@ test('missing sandbox image fails closed instead of falling back to host', { ski
   }
 });
 
-test('execCodingTool routes sandboxed run_command through the container and blocks run_python', { skip: !dockerReady }, async () => {
+test('default profile uses the sandbox and default image includes git/python', { skip: !dockerReady }, async () => {
+  assert.equal(profiles.DEFAULT_PROFILES.default.sandbox, true);
+  const dir = tmp('qs-sandbox-default-');
+  try {
+    const r = await sandboxExec.runCommand('git --version && python3 --version', { projectRoot: dir, sandbox: true });
+    assert.equal(r.ok, true, r.output);
+    assert.match(r.output, /git version/);
+    assert.match(r.output, /Python 3/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('execCodingTool routes sandboxed run_command/run_python through the container', { skip: !dockerReady }, async () => {
   const oldMode = process.env.QUARSCOPE_SANDBOX;
   const dir = tmp('qs-sandbox-tool-');
   try {
@@ -96,10 +110,10 @@ test('execCodingTool routes sandboxed run_command through the container and bloc
     assert.equal(r.sandbox, 'container');
     assert.ok(fs.existsSync(path.join(dir, 'sandboxed.txt')), 'container write should reach the project');
 
-    const py = await coding.execCodingTool('run_python', { code: "require('fs').writeFileSync('py-sandbox.txt', 'x')" }, dir, { sandbox: true });
-    assert.equal(py.ok, false);
-    assert.match(py.output, /run_python is not supported/);
-    assert.equal(fs.existsSync(path.join(dir, 'py-sandbox.txt')), false);
+    const py = await coding.execCodingTool('run_python', { code: "open('py-sandbox.txt','w').write('ok')" }, dir, { sandbox: true });
+    assert.equal(py.ok, true, py.output);
+    assert.equal(py.sandbox, 'container');
+    assert.ok(fs.existsSync(path.join(dir, 'py-sandbox.txt')), 'container Python write should reach the project');
   } finally {
     if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
     else process.env.QUARSCOPE_SANDBOX = oldMode;

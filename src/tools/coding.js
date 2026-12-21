@@ -132,9 +132,11 @@ async function execCodingTool(name, args, projectRoot, opts) {
       return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: a.timeout || 60000, shell: false, signal: opts.signal });
     }
     case 'run_python': {
-      if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the Linux container/restricted sandbox; use run_command with a Python image or QUARSCOPE_SANDBOX=off if you accept host execution' };
-      const code = String(a.code || '');
-      const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
+          const code = String(a.code || '');
+          if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
+          if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the restricted sandbox; use QUARSCOPE_SANDBOX=off if you accept host execution' };
+          if (!code.trim()) return { ok: false, output: 'BLOCKED: empty Python code' };
+          const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
       fs.writeFileSync(tmp, code, 'utf8');
       try {
         return await security.runProcess('python', [tmp], { cwd: projectRoot, timeout: a.timeout || 60000, signal: opts.signal });

@@ -14,7 +14,7 @@ const DEFAULT_PROFILES = {
     cleanRoom: false,
     allowedTools: null,
     deniedTools: null,
-    sandbox: false,
+    sandbox: true,
   },
   coder: {
     name: 'coder',

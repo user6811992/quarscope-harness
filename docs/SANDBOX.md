@@ -1,6 +1,6 @@
 # Sandboxed `run_command` — design and spike status
 
-Status: implemented as an opt-in container adapter and spike-tested. This is not
+Status: default profile sandboxed with the dev image; spike-tested. This is not
 yet a full Windows Sandbox/WSL2 or Linux landlock/seccomp platform sandbox.
 
 ## Goal
@@ -27,23 +27,24 @@ of image contents. Container escapes and daemon compromises are out of scope.
 
 | Setting | Behavior |
 |---|---|
-| `QUARSCOPE_SANDBOX` unset, `sandbox:false` | Existing host execution (current compatibility default). |
-| `sandbox:true` / `/agent coder` | Container when Docker/Podman is available; if not, deny (fail closed). |
-| `QUARSCOPE_SANDBOX=container` | Container for `run_command`; fail closed if runtime/image is missing. |
+| `QUARSCOPE_SANDBOX` unset, `sandbox:false` | Host execution (explicit/non-profile opt-out). |
+| `sandbox:true` / default profile / `/agent coder` | Container when Docker/Podman is available; if not, deny (fail closed). |
+| `QUARSCOPE_SANDBOX=container` | Container for `run_command`/`run_python`; fail closed if runtime/image is missing. |
 | `QUARSCOPE_SANDBOX=auto` | Container when a runtime exists; otherwise deny. |
 | `QUARSCOPE_SANDBOX=restricted` | Explicit non-security fallback: host no-shell/minimal-env path. Not a sandbox boundary. |
 | `QUARSCOPE_SANDBOX=off` | Explicit host escape hatch; not a sandbox. |
 
-The default profile remains host-execution for compatibility; the `coder`
-profile has `sandbox: true`. Flip the default profile only after selecting a
-dev image that includes the toolchain the workflow needs.
+The default profile has `sandbox: true`; set `QUARSCOPE_SANDBOX=off` or use a
+profile with `sandbox:false` to opt out.
 
 ## Container profile
 
 - Runtime: Docker or Podman (Docker detected first).
 - Image: `QUARSCOPE_SANDBOX_IMAGE`, default
-  `node:24.24.0-bookworm-slim`. Images must already be present; the adapter uses
-  `--pull=never` and does not pull.
+  `mcr.microsoft.com/devcontainers/universal:2@sha256:dca6a985ffbbc74007a13b6f56ac0fbbc5febae081350b66e865a5549338134b`
+  (git, Node 22, npm, Python 3.12, make/gcc, Go, Java). Pull it once with
+  `docker pull mcr.microsoft.com/devcontainers/universal:2`; the adapter uses
+  `--pull=never` and does not pull automatically.
 - Project: bind-mounted read-write at `/workspace`; no other host paths are
   mounted. The container root is read-only; `/tmp` is a tmpfs.
 - Isolation flags: `--network none`, `--read-only`, `--cap-drop ALL`,
@@ -55,9 +56,9 @@ dev image that includes the toolchain the workflow needs.
 - Commands run as `/bin/sh -c` inside the Linux container. Windows-native
   commands (`dir`, `rm`, PowerShell) are not supported in this adapter.
 
-`run_python` is denied in container/restricted modes because the default image
-does not include Python. Use a Python image via `QUARSCOPE_SANDBOX_IMAGE`, or
-`QUARSCOPE_SANDBOX=off` if you explicitly accept host execution.
+`run_python` runs in the same container via `python3 -` with code on stdin; it
+does not mount a host temp file. If the selected image lacks `python3`, the
+call fails closed. `QUARSCOPE_SANDBOX=off` restores host execution explicitly.
 
 ## Policy still applies
 
@@ -67,8 +68,8 @@ The container contains the command but does not make an unpinned install safe.
 
 ## Spike results
 
-Environment: Windows 11 build 26300, Docker Engine 29.10.2, local
-`node:24.24.0-bookworm-slim` image.
+Environment: Windows 11 build 26300, Docker Engine 29.10.2,
+`mcr.microsoft.com/devcontainers/universal:2`.
 
 Verified:
 
@@ -77,31 +78,32 @@ Verified:
 - the container root is read-only (`/root` writes fail);
 - outbound TCP to `1.1.1.1:53` fails with `ENETUNREACH`;
 - a missing image fails closed and does not execute on the host;
-- `execCodingTool(..., { sandbox: true })` routes `run_command` to the container
-  and denies `run_python`.
+- `execCodingTool(..., { sandbox: true })` routes `run_command` and `run_python`
+  to the container, and their writes reach the project;
+- the default image provides `git`, Node/npm, and Python 3.
 
-`tests/sandbox_exec.test.js` covers these cases (4 tests, all passing here).
+`tests/sandbox_exec.test.js` covers these cases (5 tests, all passing here).
 
 ## Limitations / not covered
 
 - No Windows-native command support yet; that needs Windows Sandbox, a Windows
   container image, or a WSL2 adapter.
 - No Linux bubblewrap/firejail adapter yet; Docker/Podman is the Linux path.
-- The default image has Node/npm but not git or common build toolchains. Set a
-  dev image or approve pulling one before using this as the global default.
+- The default image covers git/Node/npm/Python/make/gcc/Go/Java; Rust was not
+  verified in the spike. Override `QUARSCOPE_SANDBOX_IMAGE` for other
+  toolchains.
 - Network is off by default, so package installs need a preloaded image/cache or
   an explicit network/allowlist mode (next phase).
 - No custom seccomp profile, audit log, or per-command resource accounting yet.
 - The Docker daemon and image supply chain are trusted inputs; this does not
-  harden the daemon.
+  harden the daemon. The default is a mutable tag; pin a digest for reproducibility.
 - Package lockfile/transitive audit and auth hardening (PAT hashing, URL tokens)
   remain a separate phase.
 
 ## Next steps
 
-1. Choose/approve a dev image with git and the needed toolchains (or add a
-   Windows/WSL2 adapter for native Windows commands).
+1. Add a Windows/WSL2 adapter for native Windows commands (the current adapter
+   is a Linux container).
 2. Add an allowlisted network/package-cache mode if installs must work offline.
-3. Add `run_python` container support with a Python image.
-4. Add audit logging and resource/timeout accounting; test on the target CI.
-5. Then start lockfile/transitive package audit and auth hardening.
+3. Add audit logging and resource/timeout accounting; test on the target CI.
+4. Then start lockfile/transitive package audit and auth hardening.
