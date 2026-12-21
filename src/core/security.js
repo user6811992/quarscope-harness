@@ -166,7 +166,24 @@ function runProcess(cmd, args, opts) {
 
 function isDangerousCmd(cmd) {
   if (typeof cmd !== 'string') return true;
-  const bad = [/\brm\s+-rf\b/i, /\bdel\s+\/[sqf]/i, /\bformat\b/i, /\bmkfs\b/i, /:\(\)\s*\{/, /\bshutdown\b/i, /\breboot\b/i];
+  const bad = [
+    /\brm\s+(?:-[a-z]*r[a-z]*\s+)+/i, // rm -r, rm -rf, rm -fr
+    /\bdel\s+\/[sqf]/i,
+    /\brmdir\b/i,
+    /\brd\s+(?:\/s\b|\/q\b)/i,
+    /\berase\s+/i,
+    /\bformat\b/i,
+    /\bmkfs\b/i,
+    /:\(\)\s*\{/,
+    /\bshutdown\b/i,
+    /\breboot\b/i,
+    /\bremove-item\b/i,
+    /\bfind\b[^\n]*\s-delete\b/i,
+    /\bchmod\s+(?:-R\s+)?(?:[0-7]*777|a\+rwx|w\+x)\b/i,
+    /\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f|checkout\s+--\s|restore\s+--worktree)\b/i,
+    /\bdocker\s+(?:rm|container\s+rm|image\s+prune|system\s+prune|volume\s+prune)\b/i,
+    /(?:curl|wget|iwr|invoke-webrequest)[^|\n]*\|\s*(?:bash|sh|pwsh|powershell|iex)\b/i,
+  ];
   return bad.some((r) => r.test(cmd));
 }
 

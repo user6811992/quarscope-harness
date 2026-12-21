@@ -2,12 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const security = require('../core/security');
-
-function isDangerousCmd(cmd) {
-  if (typeof cmd !== 'string') return true;
-  const bad = [/\brm\s+-rf\b/i, /\bdel\s+\/[sqf]/i, /\bformat\b/i, /\bmkfs\b/i, /:\(\)\s*\{/, /\bshutdown\b/i, /\breboot\b/i];
-  return bad.some((r) => r.test(cmd));
-}
+const isDangerousCmd = security.isDangerousCmd;
 
 function targetPath(projectRoot, p, opts) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('path is required');
