@@ -113,7 +113,11 @@ function checkPackage(pkg) {
 
 function checkCommand(command, opts) {
   opts = opts || {};
-  const pkgs = parsePackages(command);
+  const segments = String(command || '').split(/\s*(?:&&|\|\||[;|])\s*/);
+  const pkgs = [];
+  for (const segment of segments) {
+    for (const pkg of parsePackages(segment)) pkgs.push(pkg);
+  }
   const results = pkgs.map(checkPackage);
   const denied = results.filter((r) => !r.allowed);
   return {

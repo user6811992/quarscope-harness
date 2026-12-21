@@ -42,6 +42,10 @@ It is designed around three constraints:
 - Per-session history, compaction with a retrievable archive, and session search.
 - Approval prompts for `write_file`, `delete_file`, `run_command` and `run_python`.
   Deny is the default; Stop dismisses pending prompts.
+- `run_command` installs are hard-blocked unless exact-pinned and pass the package
+  guard; destructive commands require approval or an explicit allowlist
+  (`QUARSCOPE_ALLOW_DESTRUCTIVE`). The MCP server defaults to denying destructive
+  commands; `QUARSCOPE_MCP_ALLOW_DESTRUCTIVE=true` opts in.
 - Undo: every approved write or delete is snapshotted first. The newest 100
   snapshots live in `data/rollback/`; restoring consumes one.
 - Session plan: the `todo_write` tool stores a checklist per session, shown as

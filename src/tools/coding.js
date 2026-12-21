@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const security = require('../core/security');
+const packageGuard = require('../package_guard');
 const isDangerousCmd = security.isDangerousCmd;
 
 function targetPath(projectRoot, p, opts) {
@@ -89,7 +90,15 @@ async function execCodingTool(name, args, projectRoot, opts) {
     case 'run_command': {
       const cmd = String(a.command == null ? '' : a.command);
       if (!cmd.trim()) return { ok: false, output: 'BLOCKED: empty command' };
-      if (isDangerousCmd(cmd)) return { ok: false, output: 'BLOCKED: dangerous command' };
+      if (opts.packageGuard !== false && process.env.QUARSCOPE_PACKAGE_GUARD !== 'off') {
+        const guard = packageGuard.checkCommand(cmd);
+        if (guard.decision === 'deny') return { ok: false, output: 'BLOCKED (package guard): ' + guard.reasons.join('; ') };
+      }
+      const cmdPolicy = require('../command_policy').evaluateCommand(cmd, {
+        allowDestructive: opts.allowDestructive === true,
+        allowedDestructive: opts.allowedDestructive || (process.env.QUARSCOPE_ALLOW_DESTRUCTIVE || '').split(',').map((s) => s.trim()).filter(Boolean),
+      });
+      if (!cmdPolicy.allowed) return { ok: false, output: 'BLOCKED (command policy): ' + cmdPolicy.reason };
       const allowShell = !!opts.allowShell && !sandbox;
       if (!allowShell) {
         if (/[;&|`$()<>]/.test(cmd)) return { ok: false, output: 'BLOCKED: shell metacharacters not allowed' };
@@ -138,7 +147,7 @@ const CODING_TOOLS = [
   { name: 'write_file', description: 'Write a file within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path'] } },
   { name: 'delete_file', description: 'Delete a file or directory within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
   { name: 'search_files', description: 'Search file contents by regex within the project root.', inputSchema: { type: 'object', properties: { pattern: { type: 'string' }, path: { type: 'string' }, flags: { type: 'string' }, limit: { type: 'number' } }, required: ['pattern'] } },
-  { name: 'run_command', description: 'Run a shell command (no shell metacharacters) in the project root.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] } },
+  { name: 'run_command', description: 'Run a shell command (no shell metacharacters) in the project root. Install commands must use exact versions and pass the package guard; destructive commands require explicit approval.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] } },
   { name: 'run_python', description: 'Run Python code.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, timeout: { type: 'number' } }, required: ['code'] } },
 ];
 

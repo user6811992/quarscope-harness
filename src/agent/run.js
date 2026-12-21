@@ -568,7 +568,7 @@ async function runAgent(opts) {
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
         } else if (Array.isArray(backgroundTools) && backgroundTools.includes(name)) {
-          const r = await bgPool.run(name, async (log) => coding.execCodingTool(name, args, projectRoot, { sandbox, offline }), 250);
+          const r = await bgPool.run(name, async (log) => coding.execCodingTool(name, args, projectRoot, { sandbox, offline, allowDestructive: autoApprove }), 250);
           if (r.pending) {
             result = { ok: true, output: JSON.stringify({ pending: true, taskId: r.taskId, message: 'background task started' }) };
           } else {
@@ -662,7 +662,7 @@ async function runAgent(opts) {
           const MAX_RETRIES = 2;
           while (true) {
             try {
-              result = await coding.execCodingTool(name, args, projectRoot, { sandbox, offline, toolContext, sharedContext, allowedRoots: addDirs, allowShell, signal });
+              result = await coding.execCodingTool(name, args, projectRoot, { sandbox, offline, toolContext, sharedContext, allowedRoots: addDirs, allowShell, allowDestructive: DESTRUCTIVE.has(name), signal });
               require('../tool_cache').set(name, args, result, projectRoot);
               break;
             } catch (e) {

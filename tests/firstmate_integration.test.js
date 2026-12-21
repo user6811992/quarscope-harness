@@ -62,6 +62,17 @@ test('run_command shell metacharacters require allowShell, and dangerous command
   assert.ok(Date.now() - started < 5000, 'abort did not stop the tool promptly');
 });
 
+test('run_command enforces the package guard by default', async () => {
+  const project = tmp('qs-pkg-guard-');
+  const denied = await coding.execCodingTool('run_command', { command: 'npm install lodash' }, project, {});
+  assert.equal(denied.ok, false);
+  assert.match(denied.output, /package guard/);
+
+  const chained = await coding.execCodingTool('run_command', { command: 'npm install lodash@4.17.21 && npm install react' }, project, {});
+  assert.equal(chained.ok, false);
+  assert.match(chained.output, /package guard/);
+});
+
 test('destructive command blocklist covers common shell and PowerShell forms', () => {
   const { isDangerousCmd } = coding;
   for (const cmd of [

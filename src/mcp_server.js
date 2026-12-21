@@ -71,7 +71,7 @@ async function callTool(name, args) {
   // generic coding tools
   const coding = require('./tools/coding');
   try {
-    const result = await coding.execCodingTool(name, args, projectRoot, { autoApprove: true });
+    const result = await coding.execCodingTool(name, args, projectRoot, { autoApprove: true, allowDestructive: process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE === 'true' });
     return { content: [{ type: 'text', text: String((result && (result.output || result.out)) || JSON.stringify(result)) }], isError: result && result.ok === false };
   } catch (e) {
     return { content: [{ type: 'text', text: String((e && e.message) || e) }], isError: true };
