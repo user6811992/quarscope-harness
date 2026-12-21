@@ -1,7 +1,7 @@
 // src/package_guard.js
-// Supply-chain guard for install commands: static policy check before running
-// `npm install` / `pip install` / `cargo add`, plus a post-install audit helper.
-// Never executes anything itself.
+// Advisory supply-chain policy check for install commands: static policy check
+// for `npm install` / `pip install` / `cargo add`, plus a post-install audit helper.
+// Never executes anything itself; callers must apply the returned decision.
 const BUILTIN_DENY = [
   'event-stream',        // historical supply-chain incident
   'flatmap-stream',
@@ -54,8 +54,14 @@ function parsePackages(command) {
   if (pip) {
     for (const tok of pip[1].split(/\s+/)) {
       if (!tok || tok.startsWith('-')) continue;
-      const [name, version] = tok.split(/(==|>=|<=|~=)/);
-      out.push({ manager: 'pip', name, version: version ? tok.split(/(==|>=|<=|~=)/)[2] : null, raw: tok });
+      const parts = tok.split(/(==|>=|<=|~=)/);
+      out.push({
+        manager: 'pip',
+        name: parts[0],
+        version: parts[2] || null,
+        operator: parts[1] || null,
+        raw: tok,
+      });
     }
   }
   const cargo = /cargo\s+add\s+([^&|;]+)/i.exec(cmd);
@@ -68,6 +74,29 @@ function parsePackages(command) {
   return out;
 }
 
+function isPluralOf(candidate, target) {
+  // `requests` is a real package; only treat a trailing -s as a typo when the
+  // singular form is an exact target and the candidate is otherwise identical.
+  return candidate.length === target.length + 1 && candidate.endsWith('s') && candidate.slice(0, -1) === target;
+}
+
+function isPinnedVersion(pkg) {
+  const manager = pkg.manager || 'npm';
+  if (manager === 'pip') {
+    return pkg.operator === '==' && /^\d+(?:\.\d+)*(?:[a-zA-Z0-9.+*-]*)$/.test(String(pkg.version || ''));
+  }
+  if (manager === 'npm') {
+    const v = String(pkg.version || '').trim();
+    if (!v) return false;
+    if (/^(latest|next|beta|canary|rc|dev|exp)$/i.test(v)) return false;
+    if (/^[<>=~^]/.test(v)) return false;
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(v);
+  }
+  // Cargo version requirements are out of scope for this heuristic; preserve
+  // the prior behavior of allowing any non-empty version string.
+  return Boolean(pkg.version);
+}
+
 function checkPackage(pkg) {
   const reasons = [];
   const name = String(pkg.name || '');
@@ -75,10 +104,10 @@ function checkPackage(pkg) {
   if (BUILTIN_DENY.some((d) => lower === d.split('@')[0] || (d.includes('@') && lower + '@' + (pkg.version || '') === d))) reasons.push('known malicious/compromised package');
   if (SUSPICIOUS_NAME.test(lower)) reasons.push('package name matches a suspicious pattern');
   for (const target of TYPOSQUAT_TARGETS) {
-    if (lower !== target && levenshtein(lower, target) === 1) reasons.push('possible typosquat of "' + target + '"');
+    if (lower !== target && !isPluralOf(lower, target) && levenshtein(lower, target) === 1) reasons.push('possible typosquat of "' + target + '"');
   }
   if (/^[a-z0-9]{1,2}$/.test(lower)) reasons.push('single/double-character package name (high squatting risk)');
-  if (!pkg.version && pkg.manager === 'npm') reasons.push('unpinned version (supply-chain drift risk)');
+  if (!isPinnedVersion(pkg)) reasons.push('unpinned version (supply-chain drift risk)');
   return { package: pkg, allowed: reasons.length === 0, reasons };
 }
 

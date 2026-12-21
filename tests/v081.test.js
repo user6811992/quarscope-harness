@@ -175,6 +175,15 @@ test('v081: package guard catches typosquats and unpinned installs', () => {
   const pinned = pg.checkCommand('npm install lodash@4.17.21');
   assert.equal(pinned.decision, 'allow', JSON.stringify(pinned.reasons));
 
+  const requests = pg.checkCommand('pip install requests==2.31.0');
+  assert.equal(requests.decision, 'allow', JSON.stringify(requests.reasons));
+
+  for (const cmd of ['npm install lodash@latest', 'npm install lodash@next', 'npm install lodash@^4.17.0', 'pip install requests>=2.0']) {
+    const unpinned = pg.checkCommand(cmd);
+    assert.equal(unpinned.decision, 'deny', cmd);
+    assert.ok(unpinned.reasons.some((r) => /unpinned/i.test(r)), cmd);
+  }
+
   const unpinned = pg.checkCommand('npm install lodash');
   assert.ok(unpinned.packages[0].reasons.some((r) => /unpinned/i.test(r)));
 
