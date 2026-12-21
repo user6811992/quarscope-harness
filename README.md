@@ -49,6 +49,14 @@ It is designed around three constraints:
   now also denies destructive tools unless `allowDestructive` is set (or
   `QUARSCOPE_ALLOW_DESTRUCTIVE_ALL=true` for a trusted full-auto session).
   `QUARSCOPE_PACKAGE_GUARD=off` disables the install guard for trusted environments.
+- Container sandbox for `run_command` (Docker/Podman): the project is writable,
+  host paths outside it are not mounted, the container root is read-only, and
+  networking is off by default. Use the `coder` profile (`/agent coder`) or set
+  `QUARSCOPE_SANDBOX=container`/`auto`; `QUARSCOPE_SANDBOX=off` opts back to host
+  execution, and `restricted` is an explicit non-security fallback.
+  `QUARSCOPE_SANDBOX_IMAGE` selects the image; the default local image has Node
+  but not git/toolchains. `run_python` is denied in sandbox mode until a Python
+  image is configured. See `docs/SANDBOX.md`.
 - Undo: every approved write or delete is snapshotted first. The newest 100
   snapshots live in `data/rollback/`; restoring consumes one.
 - Session plan: the `todo_write` tool stores a checklist per session, shown as

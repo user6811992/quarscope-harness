@@ -1,0 +1,108 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execSync } = require('child_process');
+
+const sandboxExec = require('../src/sandbox_exec');
+const coding = require('../src/tools/coding');
+
+const dockerReady = (() => {
+  try {
+    execSync('docker --version', { stdio: 'ignore', timeout: 5000 });
+    execSync('docker image inspect node:24.24.0-bookworm-slim', { stdio: 'ignore', timeout: 5000 });
+    return true;
+  } catch (e) {
+    return false;
+  }
+})();
+
+const tmp = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+const cleanup = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} };
+
+test('sandbox mode resolution respects off/restricted/container/auto', () => {
+  const old = process.env.QUARSCOPE_SANDBOX;
+  try {
+    process.env.QUARSCOPE_SANDBOX = 'off';
+    assert.equal(sandboxExec.resolveMode({ sandbox: true }), 'off');
+    process.env.QUARSCOPE_SANDBOX = 'restricted';
+    assert.equal(sandboxExec.resolveMode({ sandbox: true }), 'restricted');
+    process.env.QUARSCOPE_SANDBOX = 'container';
+    assert.equal(sandboxExec.resolveMode({ sandbox: false }), 'container');
+    process.env.QUARSCOPE_SANDBOX = 'auto';
+    assert.equal(sandboxExec.resolveMode({ sandbox: false }), dockerReady ? 'container' : 'none');
+  } finally {
+    if (old === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = old;
+  }
+});
+
+test('container sandbox writes project, hides host paths, blocks network and root writes', { skip: !dockerReady }, async () => {
+  const dir = tmp('qs-sandbox-exec-');
+  fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');
+  try {
+    const r1 = await sandboxExec.runCommand('pwd && touch sandbox-probe.txt && node -e "console.log(\'node-ok\', process.platform)"', { projectRoot: dir, timeout: 30000, sandbox: true });
+    assert.equal(r1.ok, true, r1.output);
+    assert.match(r1.output, /\/workspace/);
+    assert.match(r1.output, /node-ok/);
+    assert.ok(fs.existsSync(path.join(dir, 'sandbox-probe.txt')), 'project write should be visible on host');
+
+    const r2 = await sandboxExec.runCommand('if [ -e /c/Users ]; then echo HOST_PATH_VISIBLE; else echo HOST_PATH_ABSENT; fi; if touch /root/qs-blocked 2>/dev/null; then echo ROOT_WRITABLE; else echo ROOT_READONLY; fi', { projectRoot: dir, timeout: 30000, sandbox: true });
+    assert.equal(r2.ok, true, r2.output);
+    assert.match(r2.output, /HOST_PATH_ABSENT/);
+    assert.match(r2.output, /ROOT_READONLY/);
+
+    const r3 = await sandboxExec.runCommand('node -e \'require("net").connect(53,"1.1.1.1").on("error",e=>{console.log("NETWORK_BLOCKED",e.code);process.exit(7)})\'', { projectRoot: dir, timeout: 30000, sandbox: true });
+    assert.equal(r3.ok, false);
+    assert.match(r3.output, /NETWORK_BLOCKED/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('missing sandbox image fails closed instead of falling back to host', { skip: !dockerReady }, async () => {
+  const oldImage = process.env.QUARSCOPE_SANDBOX_IMAGE;
+  const oldMode = process.env.QUARSCOPE_SANDBOX;
+  const dir = tmp('qs-sandbox-missing-');
+  try {
+    process.env.QUARSCOPE_SANDBOX = 'container';
+    process.env.QUARSCOPE_SANDBOX_IMAGE = 'qs-definitely-missing-image:latest';
+    const r = await sandboxExec.runCommand('touch should-not-run-on-host', { projectRoot: dir, timeout: 30000 });
+    assert.equal(r.ok, false);
+    assert.ok(!/should-not-run-on-host/.test(r.output || ''));
+    assert.equal(fs.existsSync(path.join(dir, 'should-not-run-on-host')), false);
+  } finally {
+    if (oldImage === undefined) delete process.env.QUARSCOPE_SANDBOX_IMAGE;
+    else process.env.QUARSCOPE_SANDBOX_IMAGE = oldImage;
+    if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = oldMode;
+    cleanup(dir);
+  }
+});
+
+test('execCodingTool routes sandboxed run_command through the container and blocks run_python', { skip: !dockerReady }, async () => {
+  const oldMode = process.env.QUARSCOPE_SANDBOX;
+  const dir = tmp('qs-sandbox-tool-');
+  try {
+    process.env.QUARSCOPE_SANDBOX = 'container';
+    const r = await coding.execCodingTool(
+      'run_command',
+      { command: 'node -e "require(\'fs\').writeFileSync(\'sandboxed.txt\', \'ok\')"' },
+      dir,
+      { sandbox: true, allowShell: true },
+    );
+    assert.equal(r.ok, true, r.output);
+    assert.equal(r.sandbox, 'container');
+    assert.ok(fs.existsSync(path.join(dir, 'sandboxed.txt')), 'container write should reach the project');
+
+    const py = await coding.execCodingTool('run_python', { code: "require('fs').writeFileSync('py-sandbox.txt', 'x')" }, dir, { sandbox: true });
+    assert.equal(py.ok, false);
+    assert.match(py.output, /run_python is not supported/);
+    assert.equal(fs.existsSync(path.join(dir, 'py-sandbox.txt')), false);
+  } finally {
+    if (oldMode === undefined) delete process.env.QUARSCOPE_SANDBOX;
+    else process.env.QUARSCOPE_SANDBOX = oldMode;
+    cleanup(dir);
+  }
+});

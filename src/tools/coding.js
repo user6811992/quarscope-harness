@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const security = require('../core/security');
 const packageGuard = require('../package_guard');
+const sandboxExec = require('../sandbox_exec');
 const isDangerousCmd = security.isDangerousCmd;
 
 function targetPath(projectRoot, p, opts) {
@@ -18,6 +19,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
   opts = opts || {};
   const offline = (opts.offline !== undefined) ? opts.offline : (process.env.QUARSCOPE_OFFLINE === 'true');
   const sandbox = !!opts.sandbox;
+  const sandboxMode = sandboxExec.resolveMode({ sandbox });
   const a = args || {};
   if (typeof a.path === 'string' && a.path) a.path = require('../fs_robust').normalizePath(a.path);
   switch (name) {
@@ -99,7 +101,10 @@ async function execCodingTool(name, args, projectRoot, opts) {
         allowedDestructive: opts.allowedDestructive || (process.env.QUARSCOPE_ALLOW_DESTRUCTIVE || '').split(',').map((s) => s.trim()).filter(Boolean),
       });
       if (!cmdPolicy.allowed) return { ok: false, output: 'BLOCKED (command policy): ' + cmdPolicy.reason };
-      const allowShell = !!opts.allowShell && !sandbox;
+      if (sandboxMode === 'container') return sandboxExec.runCommand(cmd, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
+      if (sandboxMode === 'none') return { ok: false, output: 'BLOCKED: sandbox unavailable; refusing to run unsandboxed (set QUARSCOPE_SANDBOX=off only if you accept host execution)' };
+      if (sandboxMode === 'invalid') return { ok: false, output: 'BLOCKED: invalid QUARSCOPE_SANDBOX value' };
+      const allowShell = !!opts.allowShell && sandboxMode === 'off';
       if (!allowShell) {
         if (/[;&|`$()<>]/.test(cmd)) return { ok: false, output: 'BLOCKED: shell metacharacters not allowed' };
         if (/[\r\n]/.test(cmd)) return { ok: false, output: 'BLOCKED: newlines not allowed' };
@@ -115,9 +120,9 @@ async function execCodingTool(name, args, projectRoot, opts) {
       }
       if (cur) parts.push(cur);
       if (parts.length === 0) return { ok: false, output: 'BLOCKED: empty command' };
-      const useShell = process.platform === 'win32' && !sandbox;
-      if (sandbox) {
-        // sandbox: no shell, minimal env, strict timeout cap
+      const useShell = process.platform === 'win32' && sandboxMode === 'off';
+      if (sandboxMode === 'restricted') {
+        // Explicit non-security fallback: no shell, minimal env, strict timeout cap.
         return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: Math.min(a.timeout || 30000, 30000), shell: false, env: { PATH: process.env.PATH }, signal: opts.signal });
       }
       if (allowShell) {
@@ -127,6 +132,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
       return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: a.timeout || 60000, shell: false, signal: opts.signal });
     }
     case 'run_python': {
+      if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the Linux container/restricted sandbox; use run_command with a Python image or QUARSCOPE_SANDBOX=off if you accept host execution' };
       const code = String(a.code || '');
       const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
       fs.writeFileSync(tmp, code, 'utf8');
@@ -147,7 +153,7 @@ const CODING_TOOLS = [
   { name: 'write_file', description: 'Write a file within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path'] } },
   { name: 'delete_file', description: 'Delete a file or directory within the project root.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
   { name: 'search_files', description: 'Search file contents by regex within the project root.', inputSchema: { type: 'object', properties: { pattern: { type: 'string' }, path: { type: 'string' }, flags: { type: 'string' }, limit: { type: 'number' } }, required: ['pattern'] } },
-  { name: 'run_command', description: 'Run a shell command (no shell metacharacters) in the project root. Install commands must use exact versions and pass the package guard; destructive commands require explicit approval.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] } },
+  { name: 'run_command', description: 'Run a shell command (no shell metacharacters) in the project root. Install commands must use exact versions and pass the package guard; destructive commands require explicit approval. With a sandbox profile this runs in a Linux container with networking off by default.', inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] } },
   { name: 'run_python', description: 'Run Python code.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, timeout: { type: 'number' } }, required: ['code'] } },
 ];
 
