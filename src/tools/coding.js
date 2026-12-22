@@ -28,6 +28,21 @@ function sanitizedEnv() {
   return env;
 }
 
+// cmd.exe expands %NAME% before parsing separators, so a variable value like
+// "A&B" becomes a second command. Only expansions that name a real variable
+// are risky; format strings such as `git log --format=%h` are not.
+const CMD_PSEUDO_VARS = new Set(['CD', 'DATE', 'TIME', 'RANDOM', 'ERRORLEVEL', 'CMDEXTVERSION', 'CMDCMDLINE']);
+function hasRiskyCmdExpansion(cmd, env) {
+  const names = new Set(Object.keys(env || {}).map((k) => k.toUpperCase()));
+  const re = /%([^%\r\n]*)%/g;
+  let m;
+  while ((m = re.exec(String(cmd)))) {
+    const name = m[1].toUpperCase();
+    if (names.has(name) || CMD_PSEUDO_VARS.has(name)) return true;
+  }
+  return false;
+}
+
 async function auditBlock(projectRoot, opts) {
   if (!auditGate.isEnabled({ enforce: opts.auditEnforce })) return null;
   const gate = await auditGate.checkProject(projectRoot, {
@@ -139,12 +154,13 @@ async function execCodingTool(name, args, projectRoot, opts) {
       if (sandboxMode === 'none') return { ok: false, output: 'BLOCKED: sandbox unavailable; refusing to run unsandboxed (set QUARSCOPE_SANDBOX=off only if you accept host execution)' };
       if (sandboxMode === 'invalid') return { ok: false, output: 'BLOCKED: invalid QUARSCOPE_SANDBOX value' };
       const allowShell = !!opts.allowShell && sandboxMode === 'off';
+      const childEnv = allowShell ? process.env : sanitizedEnv();
       if (!allowShell) {
         if (/[;&|`$()<>]/.test(cmd)) return { ok: false, output: 'BLOCKED: shell metacharacters not allowed' };
         // cmd.exe expands %VAR% before parsing separators, so a value like
         // "A&B" turns into a second command after this filter. Only the
         // explicit --allow-shell mode may use expansion.
-        if (process.platform === 'win32' && /[%!^]/.test(cmd)) return { ok: false, output: 'BLOCKED: cmd.exe expansion characters (% ! ^) not allowed' };
+        if (process.platform === 'win32' && hasRiskyCmdExpansion(cmd, childEnv)) return { ok: false, output: 'BLOCKED: cmd.exe variable expansion not allowed' };
         if (/[\r\n]/.test(cmd)) return { ok: false, output: 'BLOCKED: newlines not allowed' };
       }
       const parts = [];
@@ -159,7 +175,6 @@ async function execCodingTool(name, args, projectRoot, opts) {
       if (cur) parts.push(cur);
       if (parts.length === 0) return { ok: false, output: 'BLOCKED: empty command' };
       const useShell = process.platform === 'win32' && sandboxMode === 'off';
-      const childEnv = allowShell ? process.env : sanitizedEnv();
       if (sandboxMode === 'restricted') {
         // Explicit non-security fallback: no shell, minimal env, strict timeout cap.
         return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: Math.min(a.timeout || 30000, 30000), shell: false, env: childEnv, signal: opts.signal });
