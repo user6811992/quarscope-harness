@@ -149,7 +149,11 @@ function OnboardingWizard({ onComplete }) {
       return;
     }
     try { localStorage.setItem('onboarded', '1'); } catch (e) {}
-    onComplete();
+    // Reflect the saved backend/model in the app state: Config → Discover shows
+    // it, and without this it kept showing 'auto' until config was saved again.
+    const saved = { BACKEND_TYPE: backend };
+    if (model) saved.QUARSCOPE_MODEL = model;
+    onComplete(saved);
   }
 
   return html`
@@ -1072,6 +1076,7 @@ function App() {
         const r = await apiFetch('/api/config');
         if (!r.ok) return;
         const c = await r.json();
+        if (!cancelled) setCfg((prev) => Object.assign({}, prev, c));
         if (!cancelled && !c.BACKEND_TYPE && !c.BACKEND_URL) {
           try { localStorage.removeItem('onboarded'); } catch (e) {}
           setView('onboarding');
@@ -1835,7 +1840,7 @@ function App() {
             </div>
           </div>
         ` : null}
-        <${OnboardingWizard} onComplete=${() => { setNeedAuth(false); setView('chat'); updateCtx(); }} />
+        <${OnboardingWizard} onComplete=${(saved) => { setCfg((prev) => Object.assign({}, prev, saved || {})); setNeedAuth(false); setView('chat'); updateCtx(); }} />
       </div>
     `;
   }
