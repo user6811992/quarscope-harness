@@ -1,0 +1,22 @@
+# Web UI only. The model backend stays outside the container.
+# A host llama-server must listen on 0.0.0.0 (not 127.0.0.1) so the container
+# can reach it through host.docker.internal; or point BACKEND_URL at another
+# reachable OpenAI-compatible endpoint.
+services:
+  harness:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - BACKEND_TYPE=llamacpp
+      - BACKEND_URL=${QUARSCOPE_BACKEND_URL:-http://host.docker.internal:8080}
+      - QUARSCOPE_TOKEN=${QUARSCOPE_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - harness:/app/data
+
+volumes:
+  harness:

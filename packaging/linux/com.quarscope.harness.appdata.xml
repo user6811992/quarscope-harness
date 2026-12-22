@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.quarscope.harness</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>QuarScope Harness</name>
+  <summary>Local-first AI agent harness for reverse engineering and coding</summary>
+  <description>
+    <p>QuarScope Harness runs a local OpenAI-compatible model on your own machine with file, shell and reverse-engineering tools behind explicit approvals. Sessions, undo snapshots and artifacts stay on disk.</p>
+    <p>It includes an offline static-triage workspace for QuarScope RE and supports user-supplied llama.cpp, Ollama and other OpenAI-compatible backends without telemetry, accounts or a cloud dependency.</p>
+  </description>
+  <launchable type="desktop-id">com.quarscope.harness.desktop</launchable>
+  <url type="homepage">https://quarscope.com/</url>
+  <url type="bugtracker">https://github.com/user6811992/quarscope-harness/issues</url>
+  <url type="vcs-browser">https://github.com/user6811992/quarscope-harness</url>
+  <developer id="com.quarscope">
+    <name>QuarScope</name>
+  </developer>
+  <categories>
+    <category>Development</category>
+    <category>Security</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
