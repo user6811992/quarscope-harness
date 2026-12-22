@@ -180,6 +180,10 @@ function open(dbPath) {
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_tokens_hash ON access_tokens(token_hash)');
       db.exec("UPDATE access_tokens SET token_prefix = substr(token_hash, 1, 8) WHERE token_prefix IS NULL OR token_prefix = ''");
     },
+    function v28() {
+      // PATs can expire; NULL means "never" for tokens minted before this.
+      try { db.exec('ALTER TABLE access_tokens ADD COLUMN expires TEXT'); } catch (e) {}
+    },
   ];
   for (let i = currentVersion; i < migrations.length; i++) {
     migrations[i]();

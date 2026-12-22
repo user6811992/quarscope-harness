@@ -280,7 +280,12 @@ function runCommand(command, opts) {
   const p = prepareContainer(opts);
   if (p.error) return { ok: false, error: p.error, sandbox: p.sandbox };
   if (typeof command !== 'string' || command.includes('\0')) return { ok: false, error: 'command must be a string without NUL bytes', sandbox: p.mode };
-  if (p.mode === 'wsl') return runWsl(p, ['/bin/sh', '-c', command], opts, null);
+  if (p.mode === 'wsl') {
+    // Kill wsl.exe alone leaves the Linux process tree running; wrap the
+    // command in coreutils timeout so it stops itself too.
+    const secs = Math.max(1, Math.ceil(Math.min(opts.timeout || DEFAULT_TIMEOUT, 300000) / 1000));
+    return runWsl(p, ['timeout', '-k', '5', String(secs), '/bin/sh', '-c', command], opts, null);
+  }
   return runContainer(p, containerArgs(p, ['/bin/sh', '-c', command]), opts, null);
 }
 
@@ -289,7 +294,10 @@ function runPython(code, opts) {
   const p = prepareContainer(opts);
   if (p.error) return { ok: false, error: p.error, sandbox: p.sandbox };
   if (typeof code !== 'string' || code.includes('\0')) return { ok: false, error: 'code must be a string without NUL bytes', sandbox: p.mode };
-  if (p.mode === 'wsl') return runWsl(p, ['python3', '-'], opts, code);
+  if (p.mode === 'wsl') {
+    const secs = Math.max(1, Math.ceil(Math.min(opts.timeout || DEFAULT_TIMEOUT, 300000) / 1000));
+    return runWsl(p, ['timeout', '-k', '5', String(secs), 'python3', '-'], opts, code);
+  }
   return runContainer(p, containerArgs(p, ['python3', '-']), opts, code);
 }
 

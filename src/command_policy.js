@@ -25,7 +25,7 @@ const DESTRUCTIVE = [
   /\b(?:docker|podman)\s+(?:rm|rmi|container\s+rm|image\s+prune|volume\s+prune|system\s+prune|stop|kill|rm\s+-f)\b/i,
   /\b(?:shutdown|reboot|halt|poweroff)\b/i,
   /\bmkfs\b/i,
-  /\bformat\b/i,
+  /(?:^|[;&|]\s*)format(?:\.com)?\s+(?:[a-z]:|\/)/i,
   /(?:curl|wget|iwr|invoke-webrequest)[^|\n]*\|\s*(?:bash|sh|pwsh|powershell|iex)\b/i,
   // Interpreters that run arbitrary code from a string: the command text is a
   // program, not an argument, so it must be treated as destructive.

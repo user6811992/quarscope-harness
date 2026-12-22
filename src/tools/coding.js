@@ -12,6 +12,13 @@ function targetPath(projectRoot, p, opts) {
   return security.safePath(projectRoot, p, Object.assign({ allowRoot: false }, opts || {}));
 }
 
+// Classic catastrophic-backtracking shape: a quantified group whose body is
+// itself quantified, e.g. (a+)+ or (\w+\s?)*. Heuristic, not a proof, but it
+// keeps a model-supplied search regex from freezing the event loop.
+function riskyRegex(src) {
+  return /\([^()]*[*+][^()]*\)\s*[*+]/.test(String(src || '')) || /\([^()]*\{\d+,?\d*\}[^()]*\)\s*[*+{]/.test(String(src || ''));
+}
+
 function pathOpts(opts, extra) {
   return Object.assign({ extraRoots: opts && opts.allowedRoots }, extra || {});
 }
@@ -108,6 +115,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
     case 'search_files': {
       const root = security.safePath(projectRoot, a.path || '.', pathOpts(opts));
       if (typeof a.pattern === 'string' && a.pattern.length > 500) return { ok: false, output: 'pattern too long' };
+      if (riskyRegex(a.pattern)) return { ok: false, output: 'pattern rejected: nested quantifiers can cause catastrophic backtracking; simplify the regex' };
       let re;
       try { re = new RegExp(a.pattern || '', a.flags || 'i'); }
       catch (e) { return { ok: false, output: 'invalid regex: ' + (e.message || e) }; }

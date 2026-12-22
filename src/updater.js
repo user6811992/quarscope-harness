@@ -39,13 +39,18 @@ async function checkRemote(url) {
   }
 }
 
-async function downloadUpdate(url, outPath) {
+async function downloadUpdate(url, outPath, expectedSha256) {
   const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error('download failed: ' + r.status);
   const buf = Buffer.from(await r.arrayBuffer());
+  const expected = expectedSha256 || process.env.QUARSCOPE_UPDATE_SHA256 || '';
+  if (expected) {
+    const actual = require('crypto').createHash('sha256').update(buf).digest('hex');
+    if (actual !== String(expected).toLowerCase()) throw new Error('update digest mismatch (expected ' + expected + ', got ' + actual + ')');
+  }
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, buf);
-  return { path: outPath, bytes: buf.length };
+  return { path: outPath, bytes: buf.length, verified: !!expected };
 }
 
 module.exports = { currentVersion, checkLocal, checkRemote, writeManifest, downloadUpdate, MANIFEST_PATH };

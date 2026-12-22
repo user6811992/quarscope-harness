@@ -167,7 +167,7 @@ async function resolveAsset(patterns) {
     for (const pattern of patterns) {
       const prefix = `llama-${rel.tag_name}-bin-${pattern}.`;
       const asset = (rel.assets || []).find((a) => a.name.startsWith(prefix) && (a.name.endsWith('.zip') || a.name.endsWith('.tar.gz')));
-      if (asset) return { tag: rel.tag_name, name: asset.name, url: asset.browser_download_url };
+      if (asset) return { tag: rel.tag_name, name: asset.name, url: asset.browser_download_url, digest: asset.digest || null };
     }
   }
   throw new Error('no prebuilt asset for ' + patterns.join(' / '));
@@ -183,6 +183,14 @@ async function downloadBackend(opts) {
   if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 1024 * 1024) throw new Error('download too small to be a llama.cpp binary');
+  // GitHub publishes a sha256 digest for release assets; verify it before the
+  // archive is extracted and its binaries executed.
+  if (asset.digest && /^sha256:[0-9a-f]{64}$/i.test(asset.digest)) {
+    const actual = require('crypto').createHash('sha256').update(buf).digest('hex');
+    if (actual !== asset.digest.slice(7).toLowerCase()) throw new Error('downloaded asset digest mismatch (expected ' + asset.digest + ')');
+  } else {
+    console.error('[backend] warning: no asset digest published; cannot verify the download');
+  }
   const archive = path.join(dir, asset.name);
   fs.writeFileSync(archive, buf);
   const tar = spawnSync('tar', ['-xf', asset.name], { cwd: dir, encoding: 'utf8', timeout: 120000, windowsHide: true });

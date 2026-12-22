@@ -172,7 +172,7 @@ function isDangerousCmd(cmd) {
     /\brmdir\b/i,
     /\brd\s+(?:\/s\b|\/q\b)/i,
     /\berase\s+/i,
-    /\bformat\b/i,
+    /(?:^|[;&|]\s*)format(?:\.com)?\s+(?:[a-z]:|\/)/i,
     /\bmkfs\b/i,
     /:\(\)\s*\{/,
     /\bshutdown\b/i,
