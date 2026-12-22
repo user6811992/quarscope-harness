@@ -910,6 +910,33 @@ function writeEvidence(result, markdown, opts) {
   return { json: jsonPath, markdown: mdPath, reportSha256 };
 }
 
+async function triageInWorker(filePath, opts) {
+  opts = opts || {};
+  if (process.env.QUARSCOPE_RE_TRIAGE_WORKER === 'false') return triage(filePath, opts);
+  const { Worker } = require('worker_threads');
+  const path = require('path');
+  const timeoutMs = Math.max(1000, Math.min(Number(opts.timeoutMs) || Number(process.env.QUARSCOPE_RE_TRIAGE_TIMEOUT_MS) || 20000, 300000));
+  const maxMb = Math.max(64, Math.min(Number(opts.memoryMb) || 512, 4096));
+  return new Promise((resolve) => {
+    let settled = false;
+    const w = new Worker(path.join(__dirname, 'triage_worker.js'), {
+      workerData: { filePath },
+      resourceLimits: { maxOldGenerationSizeMb: maxMb },
+    });
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      w.terminate().catch(() => {});
+      resolve(v);
+    };
+    const timer = setTimeout(() => done({ ok: false, error: 'triage timed out after ' + timeoutMs + 'ms' }), timeoutMs);
+    w.on('message', done);
+    w.on('error', (e) => done({ ok: false, error: String((e && e.message) || e) }));
+    w.on('exit', (code) => { if (!settled && code !== 0) done({ ok: false, error: 'triage worker exited with ' + code }); });
+  });
+}
+
 function tools() {
   return [{
     name: 're_triage',
@@ -950,6 +977,6 @@ function machoArch(c) {
 module.exports = {
   SCHEMA, RULES_VERSION, MAX_FILE_BYTES, KEYWORDS,
   sha, entropy, detectFormat, extractStrings, analyzeStrings,
-  buildFindings, scoreFindings, scoreBreakdown, verdictFor, triage, toMarkdown,
+  buildFindings, scoreFindings, scoreBreakdown, verdictFor, triage, triageInWorker, toMarkdown,
   writeEvidence, tools, dispatch,
 };

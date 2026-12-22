@@ -164,6 +164,46 @@ function runProcess(cmd, args, opts) {
   });
 }
 
+function sameFileIdentity(a, b) {
+  if (!a || !b) return false;
+  if (a.dev !== b.dev) return false;
+  if (a.ino && b.ino) return a.ino === b.ino;
+  return a.size === b.size && a.mtimeMs === b.mtimeMs && a.birthtimeMs === b.birthtimeMs;
+}
+
+// Read through an opened handle and verify it is the same file the path
+// validation saw: closes the check-then-use swap window (POSIX by dev+ino,
+// Windows by size/time identity).
+function readFileVerified(target, encoding) {
+  const pre = fs.statSync(target);
+  const fd = fs.openSync(target, 'r');
+  try {
+    const post = fs.fstatSync(fd);
+    if (!sameFileIdentity(pre, post)) throw new Error('file changed during path validation');
+    return fs.readFileSync(fd, encoding);
+  } finally { fs.closeSync(fd); }
+}
+
+function writeFileVerified(target, content, encoding) {
+  let fd;
+  let created = false;
+  try { fd = fs.openSync(target, 'r+'); }
+  catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    fd = fs.openSync(target, 'wx'); // exclusive: fails if anything appeared in between
+    created = true;
+  }
+  try {
+    if (!created) {
+      const pre = fs.statSync(target);
+      const post = fs.fstatSync(fd);
+      if (!sameFileIdentity(pre, post)) throw new Error('file changed during path validation');
+    }
+    fs.ftruncateSync(fd, 0);
+    fs.writeFileSync(fd, String(content), { encoding: encoding || 'utf8' });
+  } finally { fs.closeSync(fd); }
+}
+
 function isDangerousCmd(cmd) {
   if (typeof cmd !== 'string') return true;
   const bad = [
@@ -187,4 +227,4 @@ function isDangerousCmd(cmd) {
   return bad.some((r) => r.test(cmd));
 }
 
-module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd };
+module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified };

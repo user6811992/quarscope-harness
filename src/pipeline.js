@@ -154,6 +154,7 @@ async function run(opts) {
   const task = String(opts.task || '').trim();
   if (!task) throw new Error('task required');
   const projectRoot = opts.projectRoot || process.cwd();
+  const charter = require('./charter').load(projectRoot);
   const model = opts.model || process.env.QUARSCOPE_MODEL || 'qwen4';
   const maxCycles = Math.max(1, Math.min(5, opts.maxCycles || 2));
   const runner = opts.runner || runAgent;
@@ -191,6 +192,7 @@ async function run(opts) {
       // porter can never write.
       allowDestructive: !!opts.autoApprove,
       approvalHandler: opts.approvalHandler,
+      charter: charter || undefined,
       rollback: true,
       maxIterations: stage === 'porter' ? 24 : 10,
       maxSeconds: opts.maxSeconds || 0,
@@ -305,11 +307,38 @@ async function run(opts) {
     stages.push({ stage: 'validator', cycle, verdict: vv, tools: validate.toolLog, ranCommand });
     onEvent({ type: 'stage', stage: 'validator', cycle, status: 'done', verdict: vv });
 
+    // Charter quality gates run only after a passing review+validation, in the
+    // isolated tree, through the same approval flow as tools.
+    let gateFailure = '';
+    if (rv === 'pass' && vv === 'pass' && charter && (charter.quality_gates || []).length) {
+      const gateResults = [];
+      for (const gate of charter.quality_gates) {
+        const cmd = String(gate || '').trim();
+        if (!cmd) continue;
+        let approved = !!opts.autoApprove;
+        if (!approved && typeof opts.approvalHandler === 'function') {
+          try { approved = !!(await opts.approvalHandler('quality_gate', { command: cmd })); } catch (e) { approved = false; }
+        }
+        if (!approved) { gateResults.push({ gate: cmd, ok: false, error: 'not approved' }); continue; }
+        const gr = await require('./core/security').runProcess(cmd, [], { cwd: runRoot, shell: true, timeout: 120000, signal: opts.signal });
+        gateResults.push({ gate: cmd, ok: gr.ok, output: String(gr.output || '').slice(-2000) });
+      }
+      save('gates-' + cycle, JSON.stringify(gateResults, null, 2), '.json');
+      const failedGates = gateResults.filter((g) => !g.ok);
+      stages.push({ stage: 'gates', cycle, results: gateResults });
+      onEvent({ type: 'stage', stage: 'gates', cycle, status: 'done', verdict: failedGates.length ? 'fail' : 'pass' });
+      if (failedGates.length) {
+        vv = 'fail';
+        gateFailure = failedGates.map((g) => g.gate + '\n' + (g.output || g.error || '')).join('\n---\n');
+      }
+    }
+
 
     last = { review: review.text, validate: validate.text, rv, vv };
     ok = rv === 'pass' && vv === 'pass';
     if (!ok) {
       feedback = ('REVIEW (' + rv + '):\n' + review.text + '\n\nVALIDATION (' + vv + '):\n' + validate.text).slice(0, 8000);
+      if (gateFailure) feedback += '\n\nQUALITY GATES:\n' + gateFailure.slice(0, 4000);
     }
   }
 

@@ -107,3 +107,44 @@ test('#42: clean-room mode blocks delegation', async () => {
   );
   assert.ok((res.toolLog || []).some((t) => /BLOCKED \(clean room\)/.test(String(t.resultPreview || ''))));
 });
+
+test('#57: search_files runs in a worker and still returns matches', async () => {
+  const coding = require('../src/tools/coding');
+  const r = await coding.execCodingTool('search_files', { pattern: 'function restore', path: 'src', limit: 20 }, ROOT, {});
+  assert.equal(r.ok, true);
+  assert.match(String(r.output), /rollback\.js:\d+:/);
+});
+
+test('#51: worker-backed triage matches synchronous triage', async () => {
+  const re = require('../src/re_triage');
+  const p = path.join(os.tmpdir(), 'qs-triage-worker-' + Date.now() + '.txt');
+  fs.writeFileSync(p, 'http://evil.example/gate.php\npowershell -enc AAAA\n');
+  try {
+    const sync = re.triage(p);
+    const worker = await re.triageInWorker(p, { timeoutMs: 30000 });
+    assert.equal(worker.ok, true);
+    assert.equal(worker.input.hashes.sha256, sync.input.hashes.sha256);
+  } finally { try { fs.rmSync(p); } catch (e) {} }
+});
+
+test('#55: pinned request helper rejects private literals', async () => {
+  await assert.rejects(() => require('../src/ssrf_guard').requestPublic('http://[::1]:9/'), /not allowed/);
+});
+
+test('#54: verified file helpers reject a swapped identity', () => {
+  const sec = require('../src/core/security');
+  const p = path.join(os.tmpdir(), 'qs-verified-' + Date.now() + '.txt');
+  try {
+    fs.writeFileSync(p, 'one');
+    sec.writeFileVerified(p, 'two');
+    assert.equal(fs.readFileSync(p, 'utf8'), 'two');
+    assert.equal(sec.readFileVerified(p, 'utf8'), 'two');
+    const orig = fs.statSync;
+    fs.statSync = (t, ...rest) => {
+      const st = orig(t, ...rest);
+      return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { dev: (st.dev || 0) + 1 });
+    };
+    try { assert.throws(() => sec.readFileVerified(p, 'utf8'), /changed during path validation/); }
+    finally { fs.statSync = orig; }
+  } finally { try { fs.rmSync(p); } catch (e) {} }
+});

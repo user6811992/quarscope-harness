@@ -3,6 +3,8 @@
 // IPv4-mapped IPv6) and block loopback/private/link-local ranges after DNS.
 const net = require('net');
 const dns = require('dns');
+const http = require('http');
+const https = require('https');
 
 function isPrivateIPv4(bytes) {
   const [a, b, c] = bytes;
@@ -105,4 +107,65 @@ async function assertPublicHttpUrl(raw) {
   return u;
 }
 
-module.exports = { isPrivateIp, assertPublicHttpUrl, resolvePublicAddresses };
+// Connect to a specific validated address while keeping the hostname for the
+// Host header and TLS SNI/verification. Closes the resolve-then-connect
+// rebinding window that a plain fetch() leaves open.
+function pinnedRequest(u, address, opts) {
+  opts = opts || {};
+  const isHttps = u.protocol === 'https:';
+  const mod = isHttps ? https : http;
+  const cap = opts.maxBytes || 2 * 1024 * 1024;
+  const hostname = u.hostname.replace(/^\[|\]$/g, '');
+  return new Promise((resolve, reject) => {
+    const req = mod.request({
+      host: address,
+      port: u.port || (isHttps ? 443 : 80),
+      path: (u.pathname || '/') + (u.search || ''),
+      method: opts.method || 'GET',
+      servername: isHttps && net.isIP(hostname) === 0 ? hostname : undefined,
+      headers: Object.assign({ Host: u.host, 'User-Agent': 'QuarScopeHarness/1.0', 'Accept-Encoding': 'identity' }, opts.headers || {}),
+      timeout: opts.timeoutMs || 10000,
+    }, (res) => {
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total > cap) { chunks.push(c.subarray(0, Math.max(0, cap - (total - c.length)))); res.destroy(); }
+        else chunks.push(c);
+      });
+      res.on('end', () => {
+        let buf = Buffer.concat(chunks);
+        try {
+          const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+          if (enc === 'gzip') buf = require('zlib').gunzipSync(buf, { maxOutputLength: cap });
+          else if (enc === 'deflate') buf = require('zlib').inflateSync(buf, { maxOutputLength: cap });
+          else if (enc === 'br') buf = require('zlib').brotliDecompressSync(buf, { maxOutputLength: cap });
+        } catch (e) { /* keep raw bytes */ }
+        resolve({ status: res.statusCode, headers: res.headers, text: buf.toString('utf8'), url: u.href });
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+// One validated GET: resolves the host, rejects private answers, then connects
+// to that exact address. Redirects are the caller's job (each hop must be
+// re-validated). QUARSCOPE_ALLOW_PRIVATE_URLS=true is the explicit opt-out.
+async function requestPublic(raw, opts) {
+  opts = opts || {};
+  if (opts.allowPrivate || process.env.QUARSCOPE_ALLOW_PRIVATE_URLS === 'true') {
+    const r = await fetch(String(raw), { redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs || 10000), headers: opts.headers || {} });
+    const headers = {};
+    r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
+    return { status: r.status, headers, text: await r.text(), url: String(raw) };
+  }
+  const u = await assertPublicHttpUrl(raw);
+  const hostname = u.hostname.replace(/^\[|\]$/g, '');
+  const address = net.isIP(hostname) ? hostname : (await resolvePublicAddresses(hostname))[0].address;
+  return pinnedRequest(u, address, opts);
+}
+
+module.exports = { isPrivateIp, assertPublicHttpUrl, resolvePublicAddresses, pinnedRequest, requestPublic };
