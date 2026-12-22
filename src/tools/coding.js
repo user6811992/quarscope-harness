@@ -91,7 +91,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
         st = fs.statSync(p);
         if (!st.isFile()) return { ok: false, output: 'cannot read file: not a file' };
         if (st.size > 2 * 1024 * 1024) return { ok: false, output: 'file too large (>2MB)' };
-        buf = fs.readFileSync(p);
+        buf = security.readFileVerified(p);
       } catch (e) { return { ok: false, output: 'cannot read file: ' + (e.message || e) }; }
       if (buf.includes(0)) return { ok: false, output: 'binary file (' + st.size + ' bytes)' };
       const content = buf.toString('utf8');
@@ -101,7 +101,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
     case 'write_file': {
       const p = targetPath(projectRoot, a.path, pathOpts(opts, { rejectFinalSymlink: true }));
       fs.mkdirSync(path.dirname(p), { recursive: true });
-      fs.writeFileSync(p, a.content == null ? '' : String(a.content), 'utf8');
+      security.writeFileVerified(p, a.content == null ? '' : String(a.content));
       return { ok: true, output: 'written ' + a.path };
     }
     case 'delete_file': {
@@ -118,32 +118,31 @@ async function execCodingTool(name, args, projectRoot, opts) {
       const root = security.safePath(projectRoot, a.path || '.', pathOpts(opts));
       if (typeof a.pattern === 'string' && a.pattern.length > 500) return { ok: false, output: 'pattern too long' };
       if (riskyRegex(a.pattern)) return { ok: false, output: 'pattern rejected: nested quantifiers can cause catastrophic backtracking; simplify the regex' };
-      let re;
-      try { re = new RegExp(a.pattern || '', a.flags || 'i'); }
+      try { new RegExp(a.pattern || '', a.flags || 'i'); }
       catch (e) { return { ok: false, output: 'invalid regex: ' + (e.message || e) }; }
-      const results = [];
-      const MAX_FILE = 512 * 1024;
-      const walk = (dir) => {
-        let entries;
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) { return; }
-        for (const e of entries) {
-          if (e.isSymbolicLink()) continue;
-          const full = path.join(dir, e.name);
-          if (e.isDirectory()) { walk(full); continue; }
-          let st;
-          try { st = fs.statSync(full); } catch (err) { continue; }
-          if (!st.isFile() || st.size > MAX_FILE) continue;
-          try {
-            const txt = fs.readFileSync(full, 'utf8');
-            txt.split(/\r?\n/).forEach((line, i) => {
-              if (line.length > 4096) return;
-              if (re.test(line)) results.push(`${path.relative(projectRoot, full)}:${i + 1}: ${line.trim().slice(0, 300)}`);
-            });
-          } catch (err) {}
-        }
-      };
-      walk(root);
-      return { ok: true, output: results.slice(0, a.limit || 100).join('\n') || '(no matches)' };
+      // Run in a worker so a slow-but-valid regex can be terminated on a deadline.
+      const limit = Math.max(1, Math.min(Number(a.limit) || 100, 1000));
+      const timeoutMs = Math.max(1000, Math.min(Number(a.timeoutMs) || 10000, 60000));
+      const outcome = await new Promise((resolve) => {
+        const { Worker } = require('worker_threads');
+        let settled = false;
+        const w = new Worker(path.join(__dirname, '..', 'search_worker.js'), {
+          workerData: { root, pattern: a.pattern || '', flags: a.flags || 'i', limit, projectRoot },
+        });
+        const done = (v) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          w.terminate().catch(() => {});
+          resolve(v);
+        };
+        const timer = setTimeout(() => done({ ok: false, error: 'search timed out after ' + timeoutMs + 'ms (possible catastrophic regex)' }), timeoutMs);
+        w.on('message', done);
+        w.on('error', (e) => done({ ok: false, error: String((e && e.message) || e) }));
+        w.on('exit', (code) => { if (!settled && code !== 0) done({ ok: false, error: 'search worker exited with ' + code }); });
+      });
+      if (!outcome.ok) return { ok: false, output: outcome.error };
+      return { ok: true, output: (outcome.results || []).join('\n') || '(no matches)' };
     }
     case 'run_command': {
       const cmd = String(a.command == null ? '' : a.command);

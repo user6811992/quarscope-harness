@@ -2,8 +2,6 @@
 // Import skills from a remote catalog (openai/skills-style).
 // The catalog is expected to be a JSON array or { skills: [...] } with
 // { name, description, url?, license?, tags? }.
-const https = require('https');
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('./core/config');
@@ -13,38 +11,17 @@ const DEFAULT_CATALOG_URL = 'https://raw.githubusercontent.com/openai/skills/mai
 
 async function fetchJson(url, timeoutMs, redirects) {
   const target = url || DEFAULT_CATALOG_URL;
-  await ssrfGuard.assertPublicHttpUrl(target);
   const hops = redirects || 0;
-  return new Promise((resolve, reject) => {
-    const lib = /^https:/.test(target) ? https : http;
-    const req = lib.get(target, { headers: { 'User-Agent': 'quarscope-skills-catalog' } }, (res) => {
-      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-        res.resume();
-        if (hops >= 3) return reject(new Error('too many redirects'));
-        let next;
-        try { next = new URL(res.headers.location, target).toString(); } catch (e) { return reject(new Error('invalid redirect')); }
-        resolve(fetchJson(next, timeoutMs, hops + 1));
-        return;
-      }
-      let d = '';
-      let bytes = 0;
-      let tooBig = false;
-      const MAX = 2 * 1024 * 1024;
-      res.on('data', (c) => {
-        bytes += c.length;
-        if (bytes > MAX) { tooBig = true; res.destroy(); return; }
-        d += c;
-      });
-      res.on('error', (e) => { if (tooBig) reject(new Error('response too large')); else reject(e); });
-      res.on('end', () => {
-        if (tooBig) return reject(new Error('response too large'));
-        if (res.statusCode >= 400) return reject(new Error('HTTP ' + res.statusCode));
-        try { resolve(JSON.parse(d)); } catch (e) { reject(e); }
-      });
-    });
-    req.on('error', reject);
-    req.setTimeout(timeoutMs || 20000, () => { req.destroy(); reject(new Error('timeout')); });
-  });
+  // Pinned connection + per-hop validation (redirects are followed manually).
+  const r = await ssrfGuard.requestPublic(target, { timeoutMs: timeoutMs || 20000, maxBytes: 2 * 1024 * 1024 });
+  if ([301, 302, 303, 307, 308].includes(r.status) && r.headers.location) {
+    if (hops >= 3) throw new Error('too many redirects');
+    let next;
+    try { next = new URL(r.headers.location, target).toString(); } catch (e) { throw new Error('invalid redirect'); }
+    return fetchJson(next, timeoutMs, hops + 1);
+  }
+  if (r.status >= 400) throw new Error('HTTP ' + r.status);
+  return JSON.parse(r.text);
 }
 
 function normalizeCatalog(data) {

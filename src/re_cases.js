@@ -392,44 +392,74 @@ function analyzeArtifact(id, artifactId, analyzer, opts) {
   return { ok: true, analysis, case: manifest };
 }
 
-function triageCase(id, opts) {
+function prepareTriage(id, opts) {
   opts = opts || {};
   const manifest = loadCase(id);
   const dir = caseDir(id);
-  if (!dir || !manifest) return { ok: false, error: 'case not found' };
-  if (!manifest.artifacts.length) return { ok: false, error: 'case has no artifacts' };
+  if (!dir || !manifest) return { error: { ok: false, error: 'case not found' } };
+  if (!manifest.artifacts.length) return { error: { ok: false, error: 'case has no artifacts' } };
   const targets = manifest.artifacts.filter((a) => opts.force || a.status !== 'triaged');
-  if (!targets.length) return { ok: true, case: manifest, results: [] };
+  if (!targets.length) return { manifest, dir, targets, triageDir: null, early: { ok: true, case: manifest, results: [] } };
   const triageDir = path.join(dir, 'triage');
   fs.mkdirSync(triageDir, { recursive: true });
+  return { manifest, dir, targets, triageDir };
+}
+
+function recordTriage(dir, manifest, a, r, triageDir, results) {
+  if (!r.ok) {
+    a.status = 'error'; a.error = r.error || 'triage failed'; a.triage = null;
+    results.push({ artifactId: a.id, label: a.label, ok: false, error: a.error });
+    return;
+  }
+  // Store case evidence and per-artifact markdown with case-relative paths:
+  // reports/exports are meant to be shareable without leaking host paths.
+  const portable = Object.assign({}, r, { input: Object.assign({}, r.input, { path: a.stored }) });
+  const md = re.toMarkdown(portable);
+  const paths = re.writeEvidence(portable, md, { dir: triageDir, base: a.id });
+  try {
+    const ev = JSON.parse(fs.readFileSync(paths.json, 'utf8'));
+    ev.markdownPath = 'triage/' + a.id + '.md';
+    writeJsonAtomic(paths.json, ev);
+  } catch (e) {}
+  a.status = 'triaged';
+  a.error = null;
+  a.format = r.format;
+  a.triage = {
+    evidence: 'triage/' + a.id + '.json', report: 'triage/' + a.id + '.md',
+    reportSha256: paths.reportSha256, generatedAt: r.generatedAt,
+    score: r.score, scoreRaw: r.scoreRaw, verdict: r.verdict, findingsCount: r.findings.length,
+  };
+  results.push({ artifactId: a.id, label: a.label, ok: true, score: r.score, verdict: r.verdict, findingsCount: r.findings.length, reportSha256: paths.reportSha256 });
+}
+
+function triageCase(id, opts) {
+  const prep = prepareTriage(id, opts);
+  if (prep.error) return prep.error;
+  if (prep.early) return prep.early;
+  const { manifest, dir, targets, triageDir } = prep;
   const results = [];
   for (const a of targets) {
     const abs = path.join(dir, a.stored);
-    const r = re.triage(abs);
-    if (!r.ok) {
-      a.status = 'error'; a.error = r.error || 'triage failed'; a.triage = null;
-      results.push({ artifactId: a.id, label: a.label, ok: false, error: a.error });
-      continue;
-    }
-    // Store case evidence and per-artifact markdown with case-relative paths:
-    // reports/exports are meant to be shareable without leaking host paths.
-    const portable = Object.assign({}, r, { input: Object.assign({}, r.input, { path: a.stored }) });
-    const md = re.toMarkdown(portable);
-    const paths = re.writeEvidence(portable, md, { dir: triageDir, base: a.id });
-    try {
-      const ev = JSON.parse(fs.readFileSync(paths.json, 'utf8'));
-      ev.markdownPath = 'triage/' + a.id + '.md';
-      writeJsonAtomic(paths.json, ev);
-    } catch (e) {}
-    a.status = 'triaged';
-    a.error = null;
-    a.format = r.format;
-    a.triage = {
-      evidence: 'triage/' + a.id + '.json', report: 'triage/' + a.id + '.md',
-      reportSha256: paths.reportSha256, generatedAt: r.generatedAt,
-      score: r.score, scoreRaw: r.scoreRaw, verdict: r.verdict, findingsCount: r.findings.length,
-    };
-    results.push({ artifactId: a.id, label: a.label, ok: true, score: r.score, verdict: r.verdict, findingsCount: r.findings.length, reportSha256: paths.reportSha256 });
+    recordTriage(dir, manifest, a, re.triage(abs), triageDir, results);
+  }
+  invalidateReport(dir, manifest);
+  saveCase(manifest);
+  return { ok: true, case: manifest, results };
+}
+
+// Worker-backed variant for the HTTP route: the synchronous triage of a large
+// sample can be terminated on a deadline and capped in memory.
+async function triageCaseAsync(id, opts) {
+  const prep = prepareTriage(id, opts);
+  if (prep.error) return prep.error;
+  if (prep.early) return prep.early;
+  const { manifest, dir, targets, triageDir } = prep;
+  const results = [];
+  for (const a of targets) {
+    const abs = path.join(dir, a.stored);
+    let r;
+    try { r = await re.triageInWorker(abs, opts); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+    recordTriage(dir, manifest, a, r, triageDir, results);
   }
   invalidateReport(dir, manifest);
   saveCase(manifest);
@@ -1168,6 +1198,6 @@ module.exports = {
   CASE_SCHEMA, REPORT_SCHEMA, EXPORT_SCHEMA, DISCLAIMER, MAX_ARTIFACT_BYTES,
   casesRoot, createCase, listCases, getCase, addArtifact, addArtifactFile, addArtifactBuffer,
   addNote, timeline, importFolder, getArtifact, analyzeArtifact,
-  triageCase, buildReport, getReport, playbook, board, reportDiff, verifyCase, exportCase,
+  triageCase, triageCaseAsync, buildReport, getReport, playbook, board, reportDiff, verifyCase, exportCase,
   tools, dispatch, mcpAllowedRoots,
 };

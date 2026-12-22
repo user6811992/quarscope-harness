@@ -27,16 +27,12 @@ function check(conditions, opts) {
 }
 
 async function followPublic(url, opts) {
-  // Manual redirects: every hop is validated, not just the first URL.
+  // Manual redirects: every hop is validated and pinned, not just the first URL.
   let current = url;
   for (let hop = 0; hop < 5; hop++) {
-    if (process.env.QUARSCOPE_ALLOW_PRIVATE_URLS !== 'true') await require('./ssrf_guard').assertPublicHttpUrl(current);
-    const r = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout((opts && opts.timeoutMs) || 5000) });
-    if (r.status >= 300 && r.status < 400) {
-      const loc = r.headers.get('location');
-      try { await r.body.cancel(); } catch (e) {}
-      if (!loc) return r;
-      current = new URL(loc, current).toString();
+    const r = await require('./ssrf_guard').requestPublic(current, { timeoutMs: (opts && opts.timeoutMs) || 5000, maxBytes: 1024 * 1024 });
+    if (r.status >= 300 && r.status < 400 && r.headers.location) {
+      current = new URL(r.headers.location, current).toString();
       continue;
     }
     return r;
@@ -52,9 +48,8 @@ async function probe(checks, opts) {
     if (!c.url) { out.push({ name: c.name, skipped: true, reason: 'no url' }); continue; }
     try {
       const r = await followPublic(c.url, opts);
-      const actual = c.metric === 'status' ? r.status : (c.metric === 'content-type' ? r.headers.get('content-type') : r.status);
-      try { await r.body.cancel(); } catch (e) {}
-      out.push({ name: c.name || c.url, actual, pass: c.expected != null ? compare(actual, c) : r.ok, url: c.url });
+      const actual = c.metric === 'status' ? r.status : (c.metric === 'content-type' ? r.headers['content-type'] : r.status);
+      out.push({ name: c.name || c.url, actual, pass: c.expected != null ? compare(actual, c) : (r.status >= 200 && r.status < 300), url: c.url });
     } catch (e) { out.push({ name: c.name || c.url, error: String(e.message || e), pass: false }); }
   }
   return { ok: true, pass: out.every((r) => r.pass), results: out };

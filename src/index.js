@@ -1538,7 +1538,8 @@ async function main() {
           try { resolved = assertAllowedPath(parsed.path); }
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           try {
-            require('fs').writeFileSync(resolved, String(parsed.content == null ? '' : parsed.content), 'utf8');
+            require('fs').mkdirSync(require('path').dirname(resolved), { recursive: true });
+            require('./core/security').writeFileVerified(resolved, String(parsed.content == null ? '' : parsed.content));
             sendJson(res, 200, { ok: true, path: resolved, bytes: Buffer.byteLength(String(parsed.content || '')) });
           } catch (e) { sendJson(res, 500, { error: String(e.message || e) }); }
           return;
@@ -1795,7 +1796,7 @@ async function main() {
           const st = fs.statSync(filePath);
           if (!st.isFile()) { sendJson(res, 400, { error: 'not a file' }); return; }
           if (st.size > MAX_FILE) { sendJson(res, 413, { error: 'file too large', size: st.size, limit: MAX_FILE }); return; }
-          const content = fs.readFileSync(filePath, 'utf8');
+          const content = require('./core/security').readFileVerified(filePath, 'utf8');
           sendJson(res, 200, { content, path: filePath, size: st.size });
         } catch (e) {
           const code = e && e.code;
@@ -2218,7 +2219,7 @@ async function main() {
             }
             if (action === 'triage' && req.method === 'POST') {
               const parsed = await readJson(req).catch(() => ({}));
-              const r = rc.triageCase(caseId, parsed || {});
+              const r = await rc.triageCaseAsync(caseId, parsed || {});
               sendJson(res, r.ok ? 200 : failStatus(r, true), r);
               return;
             }

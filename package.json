@@ -57,6 +57,8 @@
   "pkg": {
     "assets": [
       "public/**/*",
+      "src/search_worker.js",
+      "src/triage_worker.js",
       "README.md",
       "LICENSE",
       "CHANGELOG.md",
