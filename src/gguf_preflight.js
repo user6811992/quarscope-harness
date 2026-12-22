@@ -59,7 +59,13 @@ function parseHeader(filePath, fileSize) {
       const v = take(8).readBigUInt64LE(0);
       return v > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(v);
     };
-    const str = (v1) => take(v1 ? u32() : u64()).toString('utf8');
+    const str = (v1) => {
+      const n = v1 ? u32() : u64();
+      // Bound before allocating: a crafted length prefix must not force a
+      // buffer as large as the file.
+      if (n > 16 * 1024 * 1024) throw new Error('implausible GGUF string length ' + n);
+      return take(n).toString('utf8');
+    };
     const skipStr = (v1) => skip(v1 ? u32() : u64());
     const skipValue = (type, v1, depth) => {
       switch (type) {

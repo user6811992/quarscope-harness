@@ -17,7 +17,7 @@ function createServer(opts) {
       if (!s) throw new Error('unknown session');
       const text = ((params.prompt || []).find((b) => b.type === 'text') || {}).text || '';
       s.messages.push({ role: 'user', content: text });
-      const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: s.messages, projectRoot: s.cwd, autoApprove: true, onEvent: () => {} });
+      const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: s.messages, projectRoot: s.cwd, autoApprove: true, allowDestructive: true, charter: true, onEvent: () => {} });
       const final = (r.final && r.final.final) || '';
       s.messages.push({ role: 'assistant', content: final });
       return { stopReason: 'end_turn', content: [{ type: 'text', text: final }] };

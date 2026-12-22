@@ -9,7 +9,7 @@ async function search(query, limit) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0 (QuarScopeHarness/1.0)' } });
     if (!r.ok) return { results: [], error: 'HTTP ' + r.status };
-    const html = await r.text();
+    const html = await require('./http_utils').readCapped(r, 2 * 1024 * 1024);
     const results = [];
     const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
     let m;

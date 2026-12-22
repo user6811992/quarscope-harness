@@ -370,9 +370,16 @@ test('case MCP tools are registered and fail cleanly on bad arguments', async ()
     if (prevAllow === undefined) delete process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST;
     else process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST = prevAllow;
   }
-  const denied = await mcp.callTool('re_case_analyze', { caseId, artifactId: 'A1', analyzer: 'die' });
-  assert.equal(denied.isError, true);
-  assert.equal(JSON.parse(denied.content[0].text).code, 'CONFIRMATION_REQUIRED');
+  const prevAdmin = process.env.QUARSCOPE_MCP_ALLOW_ADMIN;
+  process.env.QUARSCOPE_MCP_ALLOW_ADMIN = 'true';
+  try {
+    const denied = await mcp.callTool('re_case_analyze', { caseId, artifactId: 'A1', analyzer: 'die' });
+    assert.equal(denied.isError, true);
+    assert.equal(JSON.parse(denied.content[0].text).code, 'CONFIRMATION_REQUIRED');
+  } finally {
+    if (prevAdmin === undefined) delete process.env.QUARSCOPE_MCP_ALLOW_ADMIN;
+    else process.env.QUARSCOPE_MCP_ALLOW_ADMIN = prevAdmin;
+  }
   const board = await mcp.callTool('re_case_board', { caseId });
   assert.equal(board.isError, false);
   assert.ok(Array.isArray(JSON.parse(board.content[0].text).artifacts));

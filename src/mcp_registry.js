@@ -60,16 +60,18 @@ function buildSpec(entry, opts) {
   if (!s.name || !SAFE_IDENTIFIER.test(s.name)) throw new Error('invalid registry server name');
   let spec = null;
   let skippedUnsafe = false;
-  for (const pkg of s.packages) {
-    if (typeof pkg.identifier !== 'string' || !SAFE_IDENTIFIER.test(pkg.identifier)) { skippedUnsafe = true; continue; }
-    const version = typeof pkg.version === 'string' && SAFE_VERSION.test(pkg.version) ? pkg.version : '';
-    const extra = positionalArgs(pkg);
-    if (pkg.registryType === 'npm') {
-      const id = version ? pkg.identifier + '@' + version : pkg.identifier;
+  for (const entry of s.packages) {
+    if (!entry || typeof entry.identifier !== 'string') continue;
+    // A leading dash would be parsed as an npx/uvx flag (--registry=, ...).
+    if (/^-/.test(entry.identifier) || !SAFE_IDENTIFIER.test(entry.identifier)) { skippedUnsafe = true; continue; }
+    const version = typeof entry.version === 'string' && SAFE_VERSION.test(entry.version) ? entry.version : '';
+    const extra = positionalArgs(entry);
+    if (entry.registryType === 'npm') {
+      const id = version ? entry.identifier + '@' + version : entry.identifier;
       if (!SAFE_IDENTIFIER.test(id)) continue;
       spec = { command: 'npx', args: ['-y', id, ...extra] };
-    } else if (pkg.registryType === 'pypi') {
-      const id = version ? pkg.identifier + '==' + version : pkg.identifier;
+    } else if (entry.registryType === 'pypi') {
+      const id = version ? entry.identifier + '==' + version : entry.identifier;
       if (!SAFE_IDENTIFIER.test(id)) continue;
       spec = { command: 'uvx', args: [id, ...extra] };
     }

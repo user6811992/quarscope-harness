@@ -51,7 +51,10 @@ test('wave2: MCP surface exposes re_triage, tool guardrails, and network checks'
   const path = require('path');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'quarscope-mcp-triage-'));
   const prevDir = process.env.QUARSCOPE_DATA_DIR;
+  const prevRoot = process.env.QUARSCOPE_PROJECT_ROOT;
   process.env.QUARSCOPE_DATA_DIR = tmp;
+  // The MCP surface only accepts paths inside the configured project roots.
+  process.env.QUARSCOPE_PROJECT_ROOT = tmp;
   try {
     const sample = path.join(tmp, 'sample.txt');
     fs.writeFileSync(sample, 'not a PE');
@@ -61,6 +64,7 @@ test('wave2: MCP surface exposes re_triage, tool guardrails, and network checks'
     assert.equal(tri.isError, false);
   } finally {
     if (prevDir === undefined) delete process.env.QUARSCOPE_DATA_DIR; else process.env.QUARSCOPE_DATA_DIR = prevDir;
+    if (prevRoot === undefined) delete process.env.QUARSCOPE_PROJECT_ROOT; else process.env.QUARSCOPE_PROJECT_ROOT = prevRoot;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

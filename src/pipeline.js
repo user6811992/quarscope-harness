@@ -99,6 +99,7 @@ function setupWorktree(root, id, onEvent) {
   let copied = 0;
   let skippedCount = 0;
   const skipped = [];
+  const copiedPaths = [];
   const skip = (rel, why) => { skippedCount += 1; if (skipped.length < 20) skipped.push(rel + ' (' + why + ')'); };
   const copyEntry = (src, rel) => {
     if (copied >= MAX_ENTRIES || bytes >= MAX_TOTAL) { skip(rel, 'budget'); return; }
@@ -122,15 +123,21 @@ function setupWorktree(root, id, onEvent) {
       fs.copyFileSync(src, dst);
       bytes += st.size;
       copied += 1;
+      copiedPaths.push(rel);
     } catch (e) {}
   };
+  const rootAbs = path.resolve(root);
   for (const name of ['.env', '.env.local', '.env.test'].concat(extra)) {
-    const src = path.resolve(root, name);
-    if (!src.startsWith(path.resolve(root) + path.sep)) continue;
-    if (fs.existsSync(src)) copyEntry(src, path.normalize(name));
+    const src = path.resolve(rootAbs, name);
+    if (!src.startsWith(rootAbs + path.sep)) continue;
+    // The destination is built from this relative path; derive it from the
+    // resolved source so a crafted worktreeCopy entry cannot escape.
+    const rel = path.relative(rootAbs, src);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (fs.existsSync(src)) copyEntry(src, rel);
   }
   onEvent({ type: 'worktree', path: worktree, branch, dirty, copied, skippedCount, skipped });
-  return { worktree, branch, dirty, copied, skippedCount, skipped };
+  return { worktree, branch, dirty, copied, skippedCount, skipped, copiedPaths };
 }
 function verdict(text, fallback) {
   const m = VERDICT_RE.exec(String(text || ''));
@@ -160,6 +167,7 @@ async function run(opts) {
   let worktreeDirty = false;
   let worktreeCopied = 0;
   let worktreeSkipped = 0;
+  let worktreeCopiedPaths = [];
 
   const call = async (stage, attempt, user, tools, extra) => {
     const spec = stageModels[stage] || {};
@@ -201,6 +209,15 @@ async function run(opts) {
     artifacts.push(file);
     return file;
   };
+  // Copied .env/worktreeCopy files are for tests, not for the branch: stage
+  // everything, then unstage them so they never reach a diff, a reviewer or a
+  // commit.
+  const stageAll = () => {
+    git(runRoot, ['add', '-A']);
+    for (const rel of worktreeCopiedPaths) {
+      try { git(runRoot, ['reset', '-q', '--', rel]); } catch (e) {}
+    }
+  };
 
   if (!opts.dryRun && opts.isolate !== false && isGitRepo(projectRoot)) {
     // If isolation was requested, failing to create the worktree must fail the
@@ -212,6 +229,7 @@ async function run(opts) {
     worktreeDirty = w.dirty;
     worktreeCopied = w.copied || 0;
     worktreeSkipped = w.skippedCount || 0;
+    worktreeCopiedPaths = w.copiedPaths || [];
     runRoot = w.worktree;
   }
 
@@ -259,7 +277,7 @@ async function run(opts) {
     let cycleDiff = '';
     if (worktree) {
       try {
-        git(runRoot, ['add', '-A']);
+        stageAll();
         cycleDiff = git(runRoot, ['diff', '--cached']) || '(no changes)';
         save('diff-' + cycle, cycleDiff, '.patch');
       } catch (e) {
@@ -298,7 +316,7 @@ async function run(opts) {
   let commit = null;
   if (ok && worktree) {
     try {
-      git(runRoot, ['add', '-A']);
+      stageAll();
       if (git(runRoot, ['diff', '--cached', '--name-only']).trim()) {
         git(runRoot, ['-c', 'user.name=QuarScope', '-c', 'user.email=pipeline@quarscope.local', 'commit', '-m', 'pipeline: ' + task.replace(/\s+/g, ' ').slice(0, 60)]);
         commit = git(runRoot, ['rev-parse', '--short', 'HEAD']).trim();

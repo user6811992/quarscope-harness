@@ -6,9 +6,18 @@ const { DATA_DIR } = require('./core/config');
 
 const MAX_TREE_FILES = 10000;
 const MAX_TREE_BYTES = 250 * 1024 * 1024;
+const ID_RE = /^rb_\d+_[a-z0-9]+$/;
 
 function dir() { return path.join(DATA_DIR, 'rollback'); }
 function treePath(id) { return path.join(dir(), id + '.d'); }
+function validRecord(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (!['file', 'dir', 'symlink'].includes(r.kind || 'file')) return false;
+  if (typeof r.path !== 'string' || !path.isAbsolute(r.path)) return false;
+  if (r.link != null && typeof r.link !== 'string') return false;
+  if (r.content != null && typeof r.content !== 'string') return false;
+  return true;
+}
 function removePath(p) {
   let st;
   try { st = fs.lstatSync(p); } catch (e) { return; }
@@ -73,7 +82,13 @@ function snapshotFile(filePath, projectRoot) {
   return id;
 }
 function get(id) {
-  try { return JSON.parse(fs.readFileSync(path.join(dir(), id + '.json'), 'utf8')); } catch (e) { return null; }
+  // Ids come from the API; only accept the generated format so a crafted id
+  // cannot read (or later delete) files outside the rollback directory.
+  if (!ID_RE.test(String(id || ''))) return null;
+  try {
+    const r = JSON.parse(fs.readFileSync(path.join(dir(), id + '.json'), 'utf8'));
+    return validRecord(r) ? r : null;
+  } catch (e) { return null; }
 }
 function restore(id) {
   const r = get(id);

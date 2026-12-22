@@ -26,6 +26,24 @@ function check(conditions, opts) {
   return { ok: true, pass: results.every((r) => r.pass), results };
 }
 
+async function followPublic(url, opts) {
+  // Manual redirects: every hop is validated, not just the first URL.
+  let current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    if (process.env.QUARSCOPE_ALLOW_PRIVATE_URLS !== 'true') await require('./ssrf_guard').assertPublicHttpUrl(current);
+    const r = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout((opts && opts.timeoutMs) || 5000) });
+    if (r.status >= 300 && r.status < 400) {
+      const loc = r.headers.get('location');
+      try { await r.body.cancel(); } catch (e) {}
+      if (!loc) return r;
+      current = new URL(loc, current).toString();
+      continue;
+    }
+    return r;
+  }
+  throw new Error('too many redirects');
+}
+
 async function probe(checks, opts) {
   // Optional live HTTP checks; network-dependent and disabled offline.
   if (process.env.QUARSCOPE_OFFLINE === 'true') return { ok: false, error: 'network checks disabled in offline mode' };
@@ -33,9 +51,9 @@ async function probe(checks, opts) {
   for (const c of checks || []) {
     if (!c.url) { out.push({ name: c.name, skipped: true, reason: 'no url' }); continue; }
     try {
-      if (process.env.QUARSCOPE_ALLOW_PRIVATE_URLS !== 'true') await require('./ssrf_guard').assertPublicHttpUrl(c.url);
-      const r = await fetch(c.url, { signal: AbortSignal.timeout((opts && opts.timeoutMs) || 5000) });
+      const r = await followPublic(c.url, opts);
       const actual = c.metric === 'status' ? r.status : (c.metric === 'content-type' ? r.headers.get('content-type') : r.status);
+      try { await r.body.cancel(); } catch (e) {}
       out.push({ name: c.name || c.url, actual, pass: c.expected != null ? compare(actual, c) : r.ok, url: c.url });
     } catch (e) { out.push({ name: c.name || c.url, error: String(e.message || e), pass: false }); }
   }

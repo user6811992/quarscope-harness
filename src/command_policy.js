@@ -25,12 +25,13 @@ const DESTRUCTIVE = [
   /\b(?:docker|podman)\s+(?:rm|rmi|container\s+rm|image\s+prune|volume\s+prune|system\s+prune|stop|kill|rm\s+-f)\b/i,
   /\b(?:shutdown|reboot|halt|poweroff)\b/i,
   /\bmkfs\b/i,
-  /\bformat\b/i,
+  /(?:^|[;&|]\s*)format(?:\.com)?\s+(?:[a-z]:|\/)/i,
   /(?:curl|wget|iwr|invoke-webrequest)[^|\n]*\|\s*(?:bash|sh|pwsh|powershell|iex)\b/i,
   // Interpreters that run arbitrary code from a string: the command text is a
   // program, not an argument, so it must be treated as destructive.
-  /\b(?:node|deno|bun)\s+(?:-e|--eval)\b/i,
-  /\bpython[0-9.]*\s+-c\b/i,
+  /\b(?:node|deno|bun)\s+(?:-e|--eval|-p|--print)\b/i,
+  /\bpython[0-9.]*\s+(?:-c|-m)\b/i,
+  /\bdeno\s+(?:eval|run)\b/i,
   /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s-(?:c|command|enc|encodedcommand)\b/i,
   /\bcmd(?:\.exe)?\s+\/c\b/i,
   /\b(?:sh|bash|zsh|dash)\s+-c\b/i,

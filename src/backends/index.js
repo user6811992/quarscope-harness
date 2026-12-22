@@ -49,12 +49,15 @@ function mergeToolCalls(existing, incoming) {
   const out = Array.isArray(existing) ? existing.map((x) => Object.assign({}, x)) : [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i] || {};
-    const idx = (typeof part.index === 'number') ? part.index : i;
+    const pf = part.function || part;
+    let idx;
+    if (typeof part.index === 'number') idx = part.index;
+    else if (pf.name && out[i] && out[i].function && out[i].function.name && out[i].function.name !== pf.name) idx = out.length; // a new call, not a continuation
+    else idx = i;
     if (!out[idx]) out[idx] = {};
     const target = out[idx];
     if (part.id) target.id = part.id;
     if (part.type) target.type = part.type;
-    const pf = part.function || part;
     if (!target.function) target.function = {};
     if (pf.name) target.function.name = pf.name;
     if (pf.arguments !== undefined) {
@@ -142,37 +145,41 @@ function apiUrl(base, suffix) {
 async function backendChatImpl(bodyObj, onChunk, signal) {
   // A pipeline stage may target a different endpoint than the active backend.
   const endpoint = bodyObj.endpoint || null;
-  const baseUrl = endpoint && endpoint.url ? endpoint.url : state.url;
+  const forcedUrl = bodyObj.forceUrl || null;
   const apiKey = endpoint ? (endpoint.apiKey || '') : state.apiKey;
+  let routedUrl = null;
   // Router logic only applies to the globally selected router, never an override.
-  if (!endpoint && state.type === 'router') {
+  if (!endpoint && !forcedUrl && state.type === 'router') {
     if (state.routerStrategy === 'capability') {
       const msgs = bodyObj.messages || [];
       const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
       const text = (lastUser && (typeof lastUser.content === 'string' ? lastUser.content : '')) || '';
       const complex = text.length > 200 || (bodyObj.tools && bodyObj.tools.length > 5);
-      state.url = complex ? state.routerUrls[state.routerUrls.length - 1] : state.routerUrls[0];
+      routedUrl = complex ? state.routerUrls[state.routerUrls.length - 1] : state.routerUrls[0];
       state._routerCompat = true;
     } else if (state.routerStrategy === 'escalation' || state.routerStrategy === 'stage' || state.routerStrategy === 'advisor') {
       const msgs = bodyObj.messages || [];
       if (state.routerStrategy === 'advisor') {
         // advisor: use capable when tools present in last assistant turn, else efficient
         const hasTools = msgs.some((m) => m.role === 'assistant' && m.tool_calls);
-        state.url = hasTools && state.routerUrls.length > 1 ? state.routerUrls[state.routerUrls.length - 1] : state.routerUrls[0];
+        routedUrl = hasTools && state.routerUrls.length > 1 ? state.routerUrls[state.routerUrls.length - 1] : state.routerUrls[0];
       } else {
         const lastTool = [...msgs].reverse().find((m) => m.role === 'tool');
         const failed = lastTool && /error|BLOCKED|failed|timeout/i.test(String(lastTool.content || ''));
         if (failed && state.routerUrls.length > 1) {
-          state.url = state.routerUrls[state.routerUrls.length - 1];
+          routedUrl = state.routerUrls[state.routerUrls.length - 1];
         } else {
-          state.url = state.routerUrls[0];
+          routedUrl = state.routerUrls[0];
         }
       }
       state._routerCompat = true;
     } else {
-      state.url = pickRouterUrl();
+      routedUrl = pickRouterUrl();
     }
   }
+  // Resolve the URL for THIS request only: reading state.url before routing
+  // applied the router's choice one request late and raced between sessions.
+  const baseUrl = forcedUrl || (endpoint && endpoint.url ? endpoint.url : (routedUrl || state.url));
   // OpenAI-compat
   const oaiBody = {
     model: bodyObj.model,
@@ -193,7 +200,7 @@ async function backendChatImpl(bodyObj, onChunk, signal) {
   if (!r.ok) throw new Error('Chat failed: ' + r.status + ' ' + (await r.text()));
   const reader = r.body.getReader();
   const decoder = new TextDecoder();
-  let fullContent = '', buf = '', promptTokens = 0, completionTokens = 0, toolCalls = null;
+  let fullContent = '', fullThinking = '', buf = '', promptTokens = 0, completionTokens = 0, toolCalls = null;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -208,13 +215,17 @@ async function backendChatImpl(bodyObj, onChunk, signal) {
         const obj = JSON.parse(payload);
         const delta = (obj.choices && obj.choices[0] && obj.choices[0].delta) || {};
         if (delta.content) { fullContent += delta.content; if (onChunk) onChunk({ type: 'token', content: delta.content }); }
+        const think = delta.reasoning_content || delta.reasoning || delta.thinking;
+        if (think) fullThinking += think;
         if (delta.tool_calls) { toolCalls = mergeToolCalls(toolCalls, delta.tool_calls); if (onChunk) onChunk({ type: 'tool_calls', tool_calls: delta.tool_calls }); }
         if (obj.usage) { promptTokens = obj.usage.prompt_tokens || promptTokens; completionTokens = obj.usage.completion_tokens || completionTokens; }
       } catch (_) {}
     }
   }
   if (onChunk) onChunk({ type: 'done' });
-  return { status: 200, data: { message: { role: 'assistant', content: fullContent, tool_calls: toolCalls }, done: true, eval_count: completionTokens, prompt_eval_count: promptTokens } };
+  const message = { role: 'assistant', content: fullContent, tool_calls: toolCalls };
+  if (fullThinking) { message.thinking = fullThinking; message.reasoning_content = fullThinking; }
+  return { status: 200, data: { message, done: true, eval_count: completionTokens, prompt_eval_count: promptTokens } };
 }
 
 async function backendListModels() {
@@ -235,23 +246,22 @@ async function backendChat(bodyObj, onChunk, signal) {
   const isAbort = (e) => !!e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || '')));
   if (isCircuitOpen()) throw new Error('circuit breaker open');
   // escalation strategy: try efficient, then capable on failure/empty
+  const escalate = () => backendChatImpl(Object.assign({}, bodyObj, { forceUrl: state.routerUrls[state.routerUrls.length - 1] }), onChunk, signal);
   if (state.type === 'router' && state.routerStrategy === 'escalation' && state.routerUrls.length > 1) {
     try {
       const r = await backendChatImpl(bodyObj, onChunk, signal);
       const content = (r && r.data && r.data.message && r.data.message.content) || '';
       if (content && content.trim().length > 0) { recordSuccess(); return r; }
       // escalate
-      state.url = state.routerUrls[state.routerUrls.length - 1];
       state._routerCompat = true;
-      const r2 = await backendChatImpl(bodyObj, onChunk, signal);
+      const r2 = await escalate();
       recordSuccess();
       return r2;
     } catch (e) {
       if (isAbort(e)) throw e;
       recordFailure();
-      state.url = state.routerUrls[state.routerUrls.length - 1];
       state._routerCompat = true;
-      const r2 = await backendChatImpl(bodyObj, onChunk, signal);
+      const r2 = await escalate();
       recordSuccess();
       return r2;
     }
@@ -267,6 +277,10 @@ async function backendChat(bodyObj, onChunk, signal) {
       lastErr = e;
       // A user cancel is not a backend failure; do not retry or open the breaker.
       if (isAbort(e)) throw e;
+      const status = Number((/^Chat failed: (\d{3})/.exec(String((e && e.message) || e)) || [])[1]) || 0;
+      // 4xx means the request itself is wrong (context overflow, bad schema):
+      // retrying only re-sends, and re-bills, the same request.
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) throw e;
       recordFailure();
       if (i < retries - 1) await new Promise((res) => setTimeout(res, 500 * (i + 1)));
     }

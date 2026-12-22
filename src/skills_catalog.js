@@ -27,8 +27,17 @@ async function fetchJson(url, timeoutMs, redirects) {
         return;
       }
       let d = '';
-      res.on('data', (c) => { d += c; });
+      let bytes = 0;
+      let tooBig = false;
+      const MAX = 2 * 1024 * 1024;
+      res.on('data', (c) => {
+        bytes += c.length;
+        if (bytes > MAX) { tooBig = true; res.destroy(); return; }
+        d += c;
+      });
+      res.on('error', (e) => { if (tooBig) reject(new Error('response too large')); else reject(e); });
       res.on('end', () => {
+        if (tooBig) return reject(new Error('response too large'));
         if (res.statusCode >= 400) return reject(new Error('HTTP ' + res.statusCode));
         try { resolve(JSON.parse(d)); } catch (e) { reject(e); }
       });

@@ -12,6 +12,13 @@ function targetPath(projectRoot, p, opts) {
   return security.safePath(projectRoot, p, Object.assign({ allowRoot: false }, opts || {}));
 }
 
+// Classic catastrophic-backtracking shape: a quantified group whose body is
+// itself quantified, e.g. (a+)+ or (\w+\s?)*. Heuristic, not a proof, but it
+// keeps a model-supplied search regex from freezing the event loop.
+function riskyRegex(src) {
+  return /\([^()]*[*+][^()]*\)\s*[*+]/.test(String(src || '')) || /\([^()]*\{\d+,?\d*\}[^()]*\)\s*[*+{]/.test(String(src || ''));
+}
+
 function pathOpts(opts, extra) {
   return Object.assign({ extraRoots: opts && opts.allowedRoots }, extra || {});
 }
@@ -22,7 +29,7 @@ function pathOpts(opts, extra) {
 function sanitizedEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (/(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY)/i.test(k)) continue;
+    if (/(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY|VAULT|PASSPHRASE|COOKIE|SESSION)/i.test(k)) continue;
     env[k] = v;
   }
   return env;
@@ -31,13 +38,15 @@ function sanitizedEnv() {
 // cmd.exe expands %NAME% before parsing separators, so a variable value like
 // "A&B" becomes a second command. Only expansions that name a real variable
 // are risky; format strings such as `git log --format=%h` are not.
-const CMD_PSEUDO_VARS = new Set(['CD', 'DATE', 'TIME', 'RANDOM', 'ERRORLEVEL', 'CMDEXTVERSION', 'CMDCMDLINE']);
+const CMD_PSEUDO_VARS = new Set(['CD', 'DATE', 'TIME', 'RANDOM', 'ERRORLEVEL', 'CMDEXTVERSION', 'CMDCMDLINE', '__CD__', '__APPDIR__', '__PROMPT__']);
 function hasRiskyCmdExpansion(cmd, env) {
   const names = new Set(Object.keys(env || {}).map((k) => k.toUpperCase()));
   const re = /%([^%\r\n]*)%/g;
   let m;
   while ((m = re.exec(String(cmd)))) {
-    const name = m[1].toUpperCase();
+    // %VAR:~0,999% and friends: cmd expands the base variable, then applies
+    // substring/replace modifiers, so compare only the base name.
+    const name = m[1].toUpperCase().split(':')[0];
     if (names.has(name) || CMD_PSEUDO_VARS.has(name)) return true;
   }
   return false;
@@ -108,6 +117,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
     case 'search_files': {
       const root = security.safePath(projectRoot, a.path || '.', pathOpts(opts));
       if (typeof a.pattern === 'string' && a.pattern.length > 500) return { ok: false, output: 'pattern too long' };
+      if (riskyRegex(a.pattern)) return { ok: false, output: 'pattern rejected: nested quantifiers can cause catastrophic backtracking; simplify the regex' };
       let re;
       try { re = new RegExp(a.pattern || '', a.flags || 'i'); }
       catch (e) { return { ok: false, output: 'invalid regex: ' + (e.message || e) }; }
@@ -197,7 +207,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
           const tmp = path.join(pyDir, 'code.py');
       fs.writeFileSync(tmp, code, 'utf8');
       try {
-        return await security.runProcess('python', [tmp], { cwd: projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
+        return await security.runProcess('python', [tmp], { cwd: projectRoot, timeout: a.timeout || 60000, signal: opts.signal, env: sanitizedEnv() });
       } finally {
         try { fs.rmSync(pyDir, { recursive: true, force: true }); } catch (e) {}
       }

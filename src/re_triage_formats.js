@@ -111,24 +111,36 @@ function countPrintable(text) {
 }
 
 function parseScript(buf, format) {
-  const text = decodeScriptText(buf);
-  const lower = text.toLowerCase();
+  // Script analysis is line-oriented and regex-heavy; bound the text it can
+  // allocate for a 256 MB sample.
+  const MAX_SCRIPT_SCAN = 8 * 1024 * 1024;
+  const capped = buf.length > MAX_SCRIPT_SCAN ? buf.subarray(0, MAX_SCRIPT_SCAN) : buf;
+  const text = decodeScriptText(capped);
+  // Match per line with a length cap: a greedy pattern over one huge line can
+  // exhaust the regexp stack even when the input itself is bounded.
+  const lines = text.split(/\r?\n/).slice(0, 200000).map((l) => (l.length > 4096 ? l.slice(0, 4096) : l));
   const features = {};
   const samples = {};
   for (const [name, patterns] of Object.entries(SCRIPT_FEATURES)) {
-    const hit = patterns.find((re) => re.test(text));
-    features[name] = !!hit;
-    if (hit) {
-      const m = lower.match(hit);
-      if (m) samples[name] = String(m[0]).slice(0, 120);
+    let hit = null;
+    let sample = null;
+    for (const re of patterns) {
+      for (const line of lines) {
+        const m = line.match(re);
+        if (m) { hit = re; sample = String(m[0]).slice(0, 120); break; }
+      }
+      if (hit) break;
     }
+    features[name] = !!hit;
+    if (hit) samples[name] = sample;
   }
-  const lines = text.split(/\r?\n/);
+  const lineCount = (text.match(/\r?\n/g) || []).length + 1;
   return {
     ok: true,
     language: format,
-    lineCount: lines.length,
+    lineCount,
     byteLength: buf.length,
+    truncated: buf.length > MAX_SCRIPT_SCAN,
     features,
     samples,
     entropy: 0,

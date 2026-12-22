@@ -34,12 +34,31 @@ function toPolicy(charter) {
   return { rules, defaults: { action: 'allow' } };
 }
 
+function normalizePath(p) {
+  let s = String(p == null ? '' : p).trim().replace(/\\/g, '/');
+  if (!s) return '';
+  s = path.posix.normalize(s);
+  return s.replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
 function enforce(charter, toolName, args) {
   if (!charter) return { allowed: true };
   if ((charter.forbidden_tools || []).includes(toolName)) return { allowed: false, reason: 'charter forbids tool: ' + toolName };
   const paths = [args && args.path, args && args.file_path, args && args.filePath].filter(Boolean).map(String);
+  const charterRoot = charter.path ? path.dirname(path.dirname(charter.path)) : null;
   for (const pat of charter.protected_paths || []) {
-    if (paths.some((p) => p === pat || p.startsWith(pat.replace(/\/$/, '') + '/'))) return { allowed: false, reason: 'protected path: ' + pat };
+    const patN = normalizePath(pat);
+    if (!patN) continue;
+    const hit = paths.some((p) => {
+      const pn = normalizePath(p);
+      if (pn === patN || pn.startsWith(patN + '/')) return true;
+      if (charterRoot && path.isAbsolute(p)) {
+        const rel = normalizePath(path.relative(charterRoot, p));
+        return rel === patN || rel.startsWith(patN + '/');
+      }
+      return false;
+    });
+    if (hit) return { allowed: false, reason: 'protected path: ' + pat };
   }
   const approval = (charter.require_approval || []).includes(toolName);
   const gates = charter.quality_gates || [];
