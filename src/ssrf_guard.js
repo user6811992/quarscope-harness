@@ -76,6 +76,17 @@ function blockedError() {
   return Object.assign(new Error('fetching private/loopback addresses is not allowed'), { status: 403 });
 }
 
+async function resolvePublicAddresses(hostname) {
+  let addrs;
+  try { addrs = await dns.promises.lookup(hostname, { all: true, verbatim: true }); }
+  catch (e) { throw Object.assign(new Error('could not resolve host: ' + hostname), { status: 502 }); }
+  if (!addrs || !addrs.length) throw Object.assign(new Error('could not resolve host: ' + hostname), { status: 502 });
+  for (const a of addrs) {
+    if (isPrivateIp(a.address)) throw blockedError();
+  }
+  return addrs;
+}
+
 async function assertPublicHttpUrl(raw) {
   let u;
   try { u = new URL(String(raw)); } catch (e) { throw Object.assign(new Error('invalid url'), { status: 400 }); }
@@ -90,14 +101,8 @@ async function assertPublicHttpUrl(raw) {
   if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') || /^\d+$/.test(hostname) || /^0x/i.test(hostname)) {
     throw blockedError();
   }
-  let addrs;
-  try { addrs = await dns.promises.lookup(hostname, { all: true, verbatim: true }); }
-  catch (e) { throw Object.assign(new Error('could not resolve host: ' + hostname), { status: 502 }); }
-  if (!addrs || !addrs.length) throw Object.assign(new Error('could not resolve host: ' + hostname), { status: 502 });
-  for (const a of addrs) {
-    if (isPrivateIp(a.address)) throw blockedError();
-  }
+  await resolvePublicAddresses(hostname);
   return u;
 }
 
-module.exports = { isPrivateIp, assertPublicHttpUrl };
+module.exports = { isPrivateIp, assertPublicHttpUrl, resolvePublicAddresses };

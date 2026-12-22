@@ -351,6 +351,12 @@ async function main() {
     const rateLimit = parseInt(process.env.QUARSCOPE_RATE_LIMIT || '0', 10);
     const rateWindow = parseInt(process.env.QUARSCOPE_RATE_WINDOW || '60', 10) * 1000;
     const rateHits = new Map();
+    // Binding beyond loopback without a token exposes the agent API to the LAN.
+    const loopbackBind = ['127.0.0.1', 'localhost', '::1'].includes(String(host).toLowerCase());
+    if (!loopbackBind && !currentToken() && process.env.QUARSCOPE_ALLOW_INSECURE_BIND !== '1') {
+      console.error('[quarscope] refusing to listen on ' + host + ' without QUARSCOPE_TOKEN (set QUARSCOPE_ALLOW_INSECURE_BIND=1 to override)');
+      return;
+    }
     const sessions = new Map(); // session id -> messages array
     const sessionToolLogs = new Map(); // session id -> last tool log (for /api/context)
     const sessionUpdated = new Map(); // session id -> ISO timestamp
@@ -377,15 +383,21 @@ async function main() {
     const inflight = new Map();
     // Pending destructive-tool approvals: id -> { resolve, timer, sid, name, args }
     const pendingApprovals = new Map();
-    // Remembered approvals per chat session: sid -> { tools:Set, exact:Set }
+    // Remembered approvals per chat session: sid -> { tools:Map(name->ts), exact:Map(key->ts) }
     const sessionApprovals = new Map();
+    const APPROVAL_TTL_MS = 30 * 60 * 1000;
+    const DESTRUCTIVE_APPROVAL_TOOLS = new Set(['run_command', 'run_python', 'write_file', 'delete_file']);
     function approvalKey(name, args) {
       try { return require('crypto').createHash('sha256').update(name + '\n' + JSON.stringify(args || {})).digest('hex'); }
       catch (e) { return String(name); }
     }
     function rememberedApproval(sid, name, args) {
       const s = sessionApprovals.get(sid);
-      return !!(s && (s.tools.has(name) || s.exact.has(approvalKey(name, args))));
+      if (!s) return false;
+      const fresh = (ts) => typeof ts === 'number' && Date.now() - ts < APPROVAL_TTL_MS;
+      if (s.tools.has(name) && fresh(s.tools.get(name))) return true;
+      const key = approvalKey(name, args);
+      return s.exact.has(key) && fresh(s.exact.get(key));
     }
     function requestApproval(sid, name, args, writeEvent) {
       if (rememberedApproval(sid, name, args)) return Promise.resolve(true);
@@ -840,13 +852,14 @@ async function main() {
           const parsed = await readJson(req);
           const target = String(parsed.target || '').trim();
           if (!target) { sendJson(res, 400, { error: 'target required' }); return; }
-          try { assertAllowedPath(target); } catch (e) { sendJson(res, 403, { error: String(e.message || e) }); return; }
-          if (!fs.existsSync(target)) { sendJson(res, 404, { error: 'target not found' }); return; }
-          const name = String(parsed.name || path.basename(target, path.extname(target))).replace(/[^A-Za-z0-9_-]/g, '') || 'target';
+          let safeTarget;
+          try { safeTarget = assertAllowedPath(target); } catch (e) { sendJson(res, 403, { error: String(e.message || e) }); return; }
+          if (!fs.existsSync(safeTarget)) { sendJson(res, 404, { error: 'target not found' }); return; }
+          const name = String(parsed.name || path.basename(safeTarget, path.extname(safeTarget))).replace(/[^A-Za-z0-9_-]/g, '') || 'target';
           const script = path.join(__dirname, '..', 'scripts', 'collect.js');
           try {
             const out = await new Promise((resolve) => {
-              require('child_process').execFile(process.execPath, [script, '--target', target, '--name', name], { timeout: 600000 }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+              require('child_process').execFile(process.execPath, [script, '--target', safeTarget, '--name', name], { timeout: 600000 }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
             });
             const digestPath = path.join(__dirname, '..', '..', 'investigations', name, 'raw', 'digest.md');
             const digest = fs.existsSync(digestPath) ? fs.readFileSync(digestPath, 'utf8') : '';
@@ -878,18 +891,19 @@ async function main() {
           const parsed = await readJson(req);
           const target = String(parsed.target || '').trim();
           if (!target) { sendJson(res, 400, { error: 'target required' }); return; }
-          try { assertAllowedPath(target); } catch (e) { sendJson(res, 403, { error: String(e.message || e) }); return; }
-          if (!fs.existsSync(target)) { sendJson(res, 404, { error: 'target not found' }); return; }
+          let safeTarget;
+          try { safeTarget = assertAllowedPath(target); } catch (e) { sendJson(res, 403, { error: String(e.message || e) }); return; }
+          if (!fs.existsSync(safeTarget)) { sendJson(res, 404, { error: 'target not found' }); return; }
           if (invAlive(investigationJob)) { sendJson(res, 409, { error: 'an investigation is already running', job: investigationJob }); return; }
-          const name = String(parsed.name || path.basename(target, path.extname(target))).replace(/[^A-Za-z0-9_-]/g, '') || 'target';
+          const name = String(parsed.name || path.basename(safeTarget, path.extname(safeTarget))).replace(/[^A-Za-z0-9_-]/g, '') || 'target';
           const turns = Math.max(1, Math.min(50, parseInt(parsed.turns, 10) || 6));
           const script = path.join(__dirname, '..', 'scripts', 'investigate.ps1');
           const logPath = path.join(DATA_DIR, 'investigate-' + name + '.log');
           const out = fs.openSync(logPath, 'a');
-          const child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Target', target, '-Name', name, '-Turns', String(turns)], {
+          const child = require('child_process').spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Target', safeTarget, '-Name', name, '-Turns', String(turns)], {
             cwd: path.join(__dirname, '..'), windowsHide: true, stdio: ['ignore', out, out],
           });
-          investigationJob = { pid: child.pid, name, target, turns, startedAt: new Date().toISOString(), logPath };
+          investigationJob = { pid: child.pid, name, target: safeTarget, turns, startedAt: new Date().toISOString(), logPath };
           try { fs.writeFileSync(invFile, JSON.stringify(investigationJob, null, 2)); } catch (e) {}
           sendJson(res, 200, { running: true, job: investigationJob });
           return;
@@ -1004,9 +1018,12 @@ async function main() {
           pendingApprovals.delete(parsed.id);
           p.resolve(!!parsed.allow);
           if (parsed.allow && (parsed.remember === 'tool' || parsed.remember === 'exact')) {
-            const s = sessionApprovals.get(p.sid) || { tools: new Set(), exact: new Set() };
-            if (parsed.remember === 'tool') s.tools.add(p.name);
-            else s.exact.add(approvalKey(p.name, p.args));
+            const s = sessionApprovals.get(p.sid) || { tools: new Map(), exact: new Map() };
+            // A remembered per-tool approval must never cover a later, different
+            // destructive call; those are only remembered for exact arguments.
+            const asExact = parsed.remember === 'exact' || DESTRUCTIVE_APPROVAL_TOOLS.has(p.name);
+            if (asExact) s.exact.set(approvalKey(p.name, p.args), Date.now());
+            else s.tools.set(p.name, Date.now());
             sessionApprovals.set(p.sid, s);
           }
           sendJson(res, 200, { ok: true, allowed: !!parsed.allow, remember: parsed.remember || null });
@@ -1539,7 +1556,10 @@ async function main() {
         const u = new URL(req.url, 'http://x');
         const supplied = extractToken(req).token;
         if (!supplied) { sendJson(res, 401, { error: 'unauthorized' }); return; }
-        require('./stream_actions').stream(supplied, u.searchParams.get('prompt') || '', res, { projectRoot: projectRootPath() });
+        // A disconnected client must stop the agent, not leave it running.
+        const ac = new AbortController();
+        res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+        await require('./stream_actions').stream(supplied, u.searchParams.get('prompt') || '', res, { projectRoot: projectRootPath(), signal: ac.signal });
         return;
       }
       if (req.method === 'GET' && req.url.split('?')[0] === '/api/profile') {
@@ -2302,6 +2322,11 @@ async function main() {
     const host = process.env.HOST || '127.0.0.1';
     const MAX_BODY = parseInt(process.env.QUARSCOPE_PROXY_MAX_BODY || String(10 * 1024 * 1024), 10);
     const proxyToken = () => process.env.QUARSCOPE_TOKEN || process.env.LOCALAI_TOKEN || '';
+    const loopbackBind = ['127.0.0.1', 'localhost', '::1'].includes(String(host).toLowerCase());
+    if (!loopbackBind && !proxyToken() && process.env.QUARSCOPE_ALLOW_INSECURE_BIND !== '1') {
+      console.error('[quarscope] refusing to listen on ' + host + ' without QUARSCOPE_TOKEN (set QUARSCOPE_ALLOW_INSECURE_BIND=1 to override)');
+      return;
+    }
     const sendErr = (res, status, message, type) => {
       try { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message, type: type || 'invalid_request_error' } })); } catch (e) {}
     };
@@ -2617,7 +2642,7 @@ async function main() {
       if (t.startsWith('/kb-search ')) { console.log(JSON.stringify(require('./private_kb').search(t.slice(11).trim()), null, 2).slice(0, 1500)); rl.prompt(); return; }
       if (t.startsWith('/office-preview ')) { console.log(JSON.stringify(await require('./office_preview').preview(t.slice(16).trim()), null, 2).slice(0, 2000)); rl.prompt(); return; }
       if (t.startsWith('/fs-resources ')) { console.log(JSON.stringify(require('./fs_resources').list(t.slice(14).trim() || projectRootPath()).slice(0, 20), null, 2)); rl.prompt(); return; }
-      if (t.startsWith('/stream-action ')) { const p = t.slice(15).trim().split('|').map((x) => x.trim()); console.log('use /stream-action via HTTP: GET /api/stream?token=...&prompt=...'); rl.prompt(); return; }
+      if (t.startsWith('/stream-action ')) { const p = t.slice(15).trim().split('|').map((x) => x.trim()); console.log('use /stream-action via HTTP: GET /api/stream with an Authorization: Bearer header (query tokens need QUARSCOPE_ALLOW_URL_TOKEN=1); prompt=' + (p[0] || '')); rl.prompt(); return; }
       if (t === '/rea-status') { console.log(JSON.stringify(require('./rea').status(), null, 2)); rl.prompt(); return; }
       if (t === '/ghidra-status') { console.log(JSON.stringify(require('./ghidra').status(), null, 2)); rl.prompt(); return; }
       if (t === '/craft-status') { console.log(JSON.stringify(require('./craft').status(), null, 2)); rl.prompt(); return; }

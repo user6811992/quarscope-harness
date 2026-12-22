@@ -111,6 +111,8 @@ class McpHttpClient {
     this.serverInfo = null;
     this.capabilities = {};
     this.hostState = null;
+    // A hung server must not block the agent forever.
+    this.timeoutMs = Number(server.timeoutMs) || 60000;
   }
   async start(retries) {
     retries = retries || 3;
@@ -135,7 +137,7 @@ class McpHttpClient {
   async _request(method, params) {
     const id = ++this.id;
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
-    const r = await fetch(this.url, { method: 'POST', headers: this.headers, body });
+    const r = await fetch(this.url, { method: 'POST', headers: this.headers, body, signal: AbortSignal.timeout(this.timeoutMs) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const ct = r.headers.get('content-type') || '';
     if (ct.includes('text/event-stream')) {
@@ -157,7 +159,7 @@ class McpHttpClient {
     return data.result;
   }
   async _notify(method, params) {
-    try { await fetch(this.url, { method: 'POST', headers: this.headers, body: JSON.stringify({ jsonrpc: '2.0', method, params }) }); } catch (e) {}
+    try { await fetch(this.url, { method: 'POST', headers: this.headers, body: JSON.stringify({ jsonrpc: '2.0', method, params }), signal: AbortSignal.timeout(this.timeoutMs) }); } catch (e) {}
   }
   async _callTool(name, args, opts) {
     // reconnect on failure
@@ -215,6 +217,9 @@ class McpClient {
         cwd: this.server.cwd || undefined,
       });
       this.proc.stdout.on('data', (d) => this._onData(d));
+      // A dead child makes stdin emit EPIPE asynchronously; without a listener
+      // that is an uncaught 'error' event.
+      this.proc.stdin.on('error', () => {});
       this.proc.stderr.on('data', (d) => {
         try { fs.appendFileSync(path.join(DATA_DIR, 'mcp-' + String(this.server.name || 'server').replace(/[^A-Za-z0-9_-]/g, '') + '.log'), d); } catch (e) {}
       });
@@ -248,9 +253,15 @@ class McpClient {
       try {
         const msg = JSON.parse(line);
         if (msg.id !== undefined && this.pending.has(msg.id)) {
-          const { resolve } = this.pending.get(msg.id);
+          const { resolve, reject } = this.pending.get(msg.id);
           this.pending.delete(msg.id);
-          resolve(msg.result);
+          if (msg.error) {
+            const err = new Error((msg.error && msg.error.message) || 'rpc error');
+            if (msg.error && msg.error.code !== undefined) err.code = msg.error.code;
+            reject(err);
+          } else {
+            resolve(msg.result);
+          }
         }
       } catch (e) {}
     }
@@ -259,10 +270,13 @@ class McpClient {
     return new Promise((resolve, reject) => {
       if (!this.proc) { reject(new Error('mcp process not running')); return; }
       const id = ++this.id;
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); reject(new Error('timeout: ' + method)); } }, timeoutMs || 30000);
+      this.pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      });
       const msg = JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n';
       this.proc.stdin.write(msg);
-      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); reject(new Error('timeout: ' + method)); } }, timeoutMs || 30000);
     });
   }
   _notify(method, params) {
@@ -286,7 +300,16 @@ class McpClient {
     return guardedCall(this.server, name, () => this._callTool(name, args, opts), opts, this);
   }
   stop() {
-    if (this.proc) { try { this.proc.kill(); } catch (e) {} this.proc = null; }
+    const p = this.proc;
+    this.proc = null;
+    if (!p) return;
+    try {
+      // Kill the whole tree: npx-launched servers run as a grandchild.
+      if (process.platform === 'win32' && p.pid) {
+        require('child_process').spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 3000 });
+      }
+    } catch (e) {}
+    try { p.kill(); } catch (e) {}
   }
 }
 
