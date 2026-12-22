@@ -110,3 +110,11 @@ test('compaction slices never start with a tool message', () => {
   assert.equal(roundSafeStart(msgs, 2), 1);
   assert.equal(roundSafeStart(msgs, 4), 4);
 });
+
+test('cmd expansion filter blocks real variables but not stray percent text', { skip: process.platform !== 'win32' }, async () => {
+  const coding = require('../src/tools/coding');
+  const blocked = await coding.execCodingTool('run_command', { command: 'echo %PATH%' }, process.cwd(), { sandbox: false });
+  assert.match(String(blocked.output), /expansion not allowed/);
+  const allowed = await coding.execCodingTool('run_command', { command: 'echo %h' }, process.cwd(), { sandbox: false });
+  assert.doesNotMatch(String(allowed.output), /expansion not allowed/);
+});
