@@ -48,6 +48,28 @@ function extractTitle(body) {
   return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 120) : '';
 }
 
+async function ensurePublicTarget(u, opts) {
+  if ((opts && opts.allowPrivateUrl) || process.env.QUARSCOPE_ALLOW_PRIVATE_URLS === 'true') return;
+  await require('./ssrf_guard').assertPublicHttpUrl(u);
+}
+
+async function readCapped(res, cap) {
+  if (!res || !res.body) return '';
+  const reader = res.body.getReader();
+  let out = '';
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > cap) { try { await reader.cancel(); } catch (e) {} break; }
+      out += Buffer.from(value).toString('utf8');
+    }
+  } catch (e) { /* return what was read */ }
+  return out;
+}
+
 async function probeOne(target, opts) {
   opts = opts || {};
   const started = Date.now();
@@ -55,6 +77,7 @@ async function probeOne(target, opts) {
   let res;
   let body = '';
   try {
+    await ensurePublicTarget(target, opts);
     res = await fetch(target, {
       method: opts.method || 'GET',
       redirect: 'manual',
@@ -73,11 +96,12 @@ async function probeOne(target, opts) {
     let next;
     try { next = new URL(loc, target).toString(); } catch (e) { break; }
     try {
+      await ensurePublicTarget(next, opts);
       current = await fetch(next, { redirect: 'manual', headers: { 'User-Agent': 'quarscope-httpx' }, signal: AbortSignal.timeout(opts.timeoutMs || 8000) });
-    } catch (e) { break; }
+    } catch (e) { chain.push({ status: 'blocked', location: next, reason: String((e && e.message) || e) }); break; }
     hops += 1;
   }
-  try { body = await current.text(); } catch (e) { body = ''; }
+  try { body = await readCapped(current, opts.maxBodyBytes || 5 * 1024 * 1024); } catch (e) { body = ''; }
   const headers = {};
   current.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
   const setCookie = current.headers.get('set-cookie') || '';

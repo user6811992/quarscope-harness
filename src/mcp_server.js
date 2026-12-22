@@ -71,8 +71,17 @@ async function callTool(name, args) {
   if (name.startsWith('re_triage')) { const r = require('./re_triage').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && r.ok === false }; }
   // generic coding tools
   const coding = require('./tools/coding');
+  // The MCP surface is exposed to other apps by default, so mutating tools are
+  // opt-in here (README: the MCP server denies destructive commands unless
+  // QUARSCOPE_MCP_ALLOW_DESTRUCTIVE=true). execCodingTool has no approval
+  // handler, so this check is the only gate.
+  const DESTRUCTIVE_MCP = new Set(['run_command', 'run_python', 'write_file', 'delete_file']);
+  const allowDestructive = process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE === 'true';
+  if (DESTRUCTIVE_MCP.has(name) && !allowDestructive) {
+    return { content: [{ type: 'text', text: 'BLOCKED: ' + name + ' is disabled over MCP by default; set QUARSCOPE_MCP_ALLOW_DESTRUCTIVE=true to allow it.' }], isError: true };
+  }
   try {
-    const result = await coding.execCodingTool(name, args, projectRoot, { autoApprove: true, allowDestructive: process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE === 'true' });
+    const result = await coding.execCodingTool(name, args, projectRoot, { allowDestructive });
     return { content: [{ type: 'text', text: String((result && (result.output || result.out)) || JSON.stringify(result)) }], isError: result && result.ok === false };
   } catch (e) {
     return { content: [{ type: 'text', text: String((e && e.message) || e) }], isError: true };
@@ -143,6 +152,11 @@ async function dispatch(msg) {
 function createHandler() {
   return async (req, res) => {
     if (req.method === 'POST') {
+      if (!require('./http_utils').isJsonContentType(req)) {
+        res.writeHead(415, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32600, message: 'Content-Type must be application/json' } }));
+        return;
+      }
       const MAX = parseInt(process.env.QUARSCOPE_MCP_MAX_BODY || String(2 * 1024 * 1024), 10);
       let body = '';
       let bytes = 0;
@@ -211,6 +225,11 @@ function start(port, host) {
   const handler = createHandler();
   const expected = () => process.env.QUARSCOPE_TOKEN || process.env.LOCALAI_TOKEN || '';
   const server = http.createServer((req, res) => {
+    if (!require('./http_utils').hostAllowed(req, host) || !require('./http_utils').originMatchesHost(req)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'forbidden host or origin' } }));
+      return;
+    }
     const want = expected();
     if (want) {
       const supplied = extractToken(req).token;

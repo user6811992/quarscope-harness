@@ -5,7 +5,7 @@ const crypto = require('crypto');
 
 const CACHEABLE = new Set([
   'read_file', 'search_files', 'search_codebase', 'get_repo_map', 'list_files',
-  'get_state', 'browser_snapshot', 'recall_archived_context',
+  'get_state', 'browser_snapshot',
 ]);
 
 // Tools that can mutate the filesystem or state — invalidate cache on these.
@@ -50,6 +50,10 @@ function set(name, args, result, projectRoot) {
   if (result && result.ok === false) return;
   const k = keyFor(name, args, projectRoot);
   cache.set(k, { result, ts: Date.now(), hits: 0 });
+  if (cache.size > 500) {
+    const oldest = [...cache.entries()].sort((a, b) => a[1].ts - b[1].ts).slice(0, cache.size - 500);
+    for (const [key] of oldest) cache.delete(key);
+  }
 }
 
 function invalidate(name, projectRoot) {

@@ -33,6 +33,7 @@ async function probe(checks, opts) {
   for (const c of checks || []) {
     if (!c.url) { out.push({ name: c.name, skipped: true, reason: 'no url' }); continue; }
     try {
+      if (process.env.QUARSCOPE_ALLOW_PRIVATE_URLS !== 'true') await require('./ssrf_guard').assertPublicHttpUrl(c.url);
       const r = await fetch(c.url, { signal: AbortSignal.timeout((opts && opts.timeoutMs) || 5000) });
       const actual = c.metric === 'status' ? r.status : (c.metric === 'content-type' ? r.headers.get('content-type') : r.status);
       out.push({ name: c.name || c.url, actual, pass: c.expected != null ? compare(actual, c) : r.ok, url: c.url });

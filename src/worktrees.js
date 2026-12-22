@@ -58,7 +58,22 @@ function prune() {
   }
   return { removed: removed.length, kept: kept.length, dirty: kept.map((w) => ({ path: w.path, branch: w.branch })) };
 }
-function merge(repo, branch) {
+function merge(repo, branch, expectedCommit) {
+  if (!/^pipeline\//.test(String(branch || ''))) {
+    const err = new Error('refusing to merge non-pipeline branch: ' + branch);
+    err.status = 400;
+    throw err;
+  }
+  // The validated commit, not whatever the branch points at now. A commit
+  // added after validation would otherwise be merged unreviewed.
+  if (expectedCommit) {
+    const head = git(repo, ['rev-parse', branch]).trim();
+    if (!head.startsWith(String(expectedCommit))) {
+      const err = new Error('branch head ' + head.slice(0, 12) + ' is not the validated commit ' + expectedCommit + '; re-run the pipeline');
+      err.status = 409;
+      throw err;
+    }
+  }
   if (git(repo, ['status', '--porcelain']).trim()) {
     const err = new Error('working tree has uncommitted changes; commit or stash them first');
     err.status = 409;

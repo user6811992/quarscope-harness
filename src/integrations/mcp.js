@@ -201,9 +201,17 @@ class McpClient {
     return new Promise((resolve, reject) => {
       const cmd = this.server.command;
       const args = this.server.args || [];
+      // MCP servers are untrusted code (SECURITY.md); do not hand them the
+      // harness's own credentials. Only process-essential variables are
+      // inherited, plus whatever the server config sets explicitly.
+      const ENV_ALLOW = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'NUMBER_OF_PROCESSORS', 'OS', 'LANG', 'LC_ALL', 'SHELL', 'TERM', 'PWD']);
+      const baseEnv = {};
+      for (const [k, v] of Object.entries(process.env)) {
+        if (ENV_ALLOW.has(k.toUpperCase())) baseEnv[k] = v;
+      }
       this.proc = spawn(cmd, args, {
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: Object.assign({}, process.env, this.server.env || {}),
+        env: Object.assign(baseEnv, this.server.env || {}),
         cwd: this.server.cwd || undefined,
       });
       this.proc.stdout.on('data', (d) => this._onData(d));

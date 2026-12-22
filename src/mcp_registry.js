@@ -41,7 +41,9 @@ function positionalArgs(pkg) {
   const args = [];
   for (const a of (Array.isArray(pkg.runtimeArguments) ? pkg.runtimeArguments : [])) {
     if (!a || a.type !== 'positional' || typeof a.value !== 'string') continue;
-    if (!SAFE_ARG.test(a.value) || args.length >= 16) throw new Error('unsafe runtime argument in registry entry');
+    // Positional runtime args are handed to npx/uvx verbatim; a leading dash
+    // turns them into flags (--registry=, --index-url=), so reject it.
+    if (/^-/.test(a.value) || !SAFE_ARG.test(a.value) || args.length >= 16) throw new Error('unsafe runtime argument in registry entry');
     args.push(a.value);
   }
   return args;

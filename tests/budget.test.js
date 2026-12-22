@@ -28,7 +28,7 @@ test('run.js does not start a tool after the wall-clock budget is spent', async 
   try {
     const res = await runAgent({
       model: 'test', maxSeconds: 1, maxIterations: 2,
-      messages: [{ role: 'user', content: 'hi' }],
+      messages: [{ role: 'user', content: 'read package.json' }],
       projectRoot: ROOT,
       onEvent: () => {},
     });

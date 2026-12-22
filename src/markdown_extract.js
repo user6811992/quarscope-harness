@@ -23,8 +23,21 @@ function strip(t) {
 async function fromUrl(url) {
   const v = require('./url_validate').validate(url);
   if (!v.ok) return 'error: URL blocked (' + v.reason + ')';
+  const { assertPublicHttpUrl } = require('./ssrf_guard');
+  const allowPrivate = process.env.QUARSCOPE_ALLOW_PRIVATE_URLS === 'true';
+  const guard = (u) => (allowPrivate ? Promise.resolve(new URL(u)) : assertPublicHttpUrl(u));
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'QuarScopeHarness/1.0' } });
+    // Follow redirects manually so every hop is re-validated: a public URL
+    // must not be able to bounce the request to loopback or the LAN.
+    let current = url;
+    let r;
+    for (let hop = 0; hop < 5; hop++) {
+      r = await fetch(await guard(current), { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'QuarScopeHarness/1.0' } });
+      if (r.status < 300 || r.status >= 400) break;
+      const loc = r.headers.get('location');
+      if (!loc) break;
+      current = new URL(loc, current).toString();
+    }
     if (!r.ok) return 'error: HTTP ' + r.status;
     return fromHTML(await r.text(), url);
   } catch (e) { return 'error: ' + String(e.message || e); }

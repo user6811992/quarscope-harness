@@ -12,10 +12,11 @@ function register(event, fn) {
 function on(event, spec) {
   spec = spec || {};
   const h = spec.handler || spec;
-  ensure(event).push({ matcher: spec.matcher || null, filter: spec.filter || null, handler: h });
+  const entry = { matcher: spec.matcher || null, filter: spec.filter || null, handler: h };
+  ensure(event).push(entry);
   return () => {
-    const arr = handlers[event];
-    const idx = arr.indexOf(spec);
+    const arr = handlers[event] || [];
+    const idx = arr.indexOf(entry);
     if (idx >= 0) arr.splice(idx, 1);
   };
 }

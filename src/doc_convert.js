@@ -40,7 +40,7 @@ function readZip(buffer) {
       const e = entries.get(name);
       if (!e) return null;
       if (e.method === 0) return e.raw;
-      if (e.method === 8) { try { return zlib.inflateRawSync(e.raw); } catch (err) { return null; } }
+      if (e.method === 8) { try { return zlib.inflateRawSync(e.raw, { maxOutputLength: 64 * 1024 * 1024 }); } catch (err) { return null; } }
       return null;
     },
   };
@@ -128,8 +128,8 @@ function pdfToText(buffer) {
   while ((m = streamRe.exec(s)) !== null) {
     const raw = Buffer.from(m[1], 'latin1');
     let text = '';
-    try { text = zlib.inflateSync(raw).toString('latin1'); } catch (e) {
-      try { text = zlib.inflateRawSync(raw).toString('latin1'); } catch (e2) { text = raw.toString('latin1'); }
+    try { text = zlib.inflateSync(raw, { maxOutputLength: 64 * 1024 * 1024 }).toString('latin1'); } catch (e) {
+      try { text = zlib.inflateRawSync(raw, { maxOutputLength: 64 * 1024 * 1024 }).toString('latin1'); } catch (e2) { text = raw.toString('latin1'); }
     }
     // Extract literal strings from Tj / TJ operators.
     const litRe = /\((?:\\.|[^\\)])*\)/g;

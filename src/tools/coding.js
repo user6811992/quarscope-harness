@@ -16,6 +16,18 @@ function pathOpts(opts, extra) {
   return Object.assign({ extraRoots: opts && opts.allowedRoots }, extra || {});
 }
 
+// Commands run by the model do not need the harness's own credentials, and
+// `echo %QUARSCOPE_TOKEN%` / `env` would otherwise print them. --allow-shell is
+// the explicit trusted mode and keeps the full environment.
+function sanitizedEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY)/i.test(k)) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
 async function auditBlock(projectRoot, opts) {
   if (!auditGate.isEnabled({ enforce: opts.auditEnforce })) return null;
   const gate = await auditGate.checkProject(projectRoot, {
@@ -87,7 +99,9 @@ async function execCodingTool(name, args, projectRoot, opts) {
       const results = [];
       const MAX_FILE = 512 * 1024;
       const walk = (dir) => {
-        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        let entries;
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) { return; }
+        for (const e of entries) {
           if (e.isSymbolicLink()) continue;
           const full = path.join(dir, e.name);
           if (e.isDirectory()) { walk(full); continue; }
@@ -127,6 +141,10 @@ async function execCodingTool(name, args, projectRoot, opts) {
       const allowShell = !!opts.allowShell && sandboxMode === 'off';
       if (!allowShell) {
         if (/[;&|`$()<>]/.test(cmd)) return { ok: false, output: 'BLOCKED: shell metacharacters not allowed' };
+        // cmd.exe expands %VAR% before parsing separators, so a value like
+        // "A&B" turns into a second command after this filter. Only the
+        // explicit --allow-shell mode may use expansion.
+        if (process.platform === 'win32' && /[%!^]/.test(cmd)) return { ok: false, output: 'BLOCKED: cmd.exe expansion characters (% ! ^) not allowed' };
         if (/[\r\n]/.test(cmd)) return { ok: false, output: 'BLOCKED: newlines not allowed' };
       }
       const parts = [];
@@ -141,15 +159,16 @@ async function execCodingTool(name, args, projectRoot, opts) {
       if (cur) parts.push(cur);
       if (parts.length === 0) return { ok: false, output: 'BLOCKED: empty command' };
       const useShell = process.platform === 'win32' && sandboxMode === 'off';
+      const childEnv = allowShell ? process.env : sanitizedEnv();
       if (sandboxMode === 'restricted') {
         // Explicit non-security fallback: no shell, minimal env, strict timeout cap.
-        return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: Math.min(a.timeout || 30000, 30000), shell: false, env: { PATH: process.env.PATH }, signal: opts.signal });
+        return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: Math.min(a.timeout || 30000, 30000), shell: false, env: childEnv, signal: opts.signal });
       }
       if (allowShell) {
-        return security.runProcess(cmd, [], { cwd: projectRoot, timeout: a.timeout || 60000, shell: true, signal: opts.signal });
+        return security.runProcess(cmd, [], { cwd: projectRoot, timeout: a.timeout || 60000, shell: true, env: childEnv, signal: opts.signal });
       }
-      if (useShell) return security.runProcess(require('../fs_robust').shellCompatible(cmd), [], { cwd: projectRoot, timeout: a.timeout || 60000, shell: true, signal: opts.signal });
-      return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: a.timeout || 60000, shell: false, signal: opts.signal });
+      if (useShell) return security.runProcess(require('../fs_robust').shellCompatible(cmd), [], { cwd: projectRoot, timeout: a.timeout || 60000, shell: true, env: childEnv, signal: opts.signal });
+      return security.runProcess(parts[0], parts.slice(1), { cwd: projectRoot, timeout: a.timeout || 60000, shell: false, env: childEnv, signal: opts.signal });
     }
     case 'run_python': {
           const code = String(a.code || '');
@@ -159,12 +178,13 @@ async function execCodingTool(name, args, projectRoot, opts) {
           if (sandboxMode === 'container') return sandboxExec.runPython(code, { projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
           if (sandboxMode !== 'off') return { ok: false, output: 'BLOCKED: run_python is not supported in the restricted sandbox; use QUARSCOPE_SANDBOX=off if you accept host execution' };
           if (!code.trim()) return { ok: false, output: 'BLOCKED: empty Python code' };
-          const tmp = path.join(require('os').tmpdir(), 'harness-py-' + Date.now() + '.py');
+          const pyDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'harness-py-'));
+          const tmp = path.join(pyDir, 'code.py');
       fs.writeFileSync(tmp, code, 'utf8');
       try {
         return await security.runProcess('python', [tmp], { cwd: projectRoot, timeout: a.timeout || 60000, signal: opts.signal });
       } finally {
-        try { fs.unlinkSync(tmp); } catch (e) {}
+        try { fs.rmSync(pyDir, { recursive: true, force: true }); } catch (e) {}
       }
     }
     default:
