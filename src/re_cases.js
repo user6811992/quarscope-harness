@@ -965,7 +965,10 @@ function verifyCase(id) {
     }
   }
   const ok = checks.length > 0 && checks.every((c) => c.ok !== false);
-  return { ok, caseId: manifest.id, checks, artifacts };
+  // A "verified" badge is misleading when a check was skipped (for example a
+  // missing stored sample); callers can show the partial state.
+  const warnings = artifacts.flatMap((a) => (a.warnings || []).map((w) => a.artifactId + ': ' + w));
+  return { ok, partial: ok && warnings.length > 0, warnings, caseId: manifest.id, checks, artifacts };
 }
 
 function pdfBlocks(report, manifest) {
@@ -1143,7 +1146,7 @@ function dispatch(name, args) {
     case 're_case_create': return createCase(args);
     case 're_case_list': return { ok: true, cases: listCases() };
     case 're_case_get': return getCase(args.caseId);
-    case 're_case_add': return addArtifact(args.caseId, args.path);
+    case 're_case_add': return addArtifact(args.caseId, args.path, { allowedRoots: mcpAllowedRoots() });
     case 're_case_triage': return triageCase(args.caseId, { force: !!args.force });
     case 're_case_report': {
       const r = buildReport(args.caseId);

@@ -137,7 +137,9 @@ function verdict(text, fallback) {
   return m ? m[1].toLowerCase() : fallback;
 }
 function toolNames(res) {
-  return ((res && res.toolLog) || []).map((t) => t.name).filter((n) => n && n !== '__rollback__');
+  // Blocked/denied/failed calls are logged too; they are not evidence that a
+  // stage actually ran a command or read a file.
+  return ((res && res.toolLog) || []).filter((t) => t && t.ok !== false).map((t) => t.name).filter((n) => n && n !== '__rollback__');
 }
 
 async function run(opts) {
@@ -176,6 +178,10 @@ async function run(opts) {
       allowedTools: spec.cloud ? undefined : (tools || undefined),
       deniedTools: spec.cloud ? ['*'] : undefined,
       autoApprove: !!opts.autoApprove,
+      // Scripts that pass autoApprove (pipeline --yes) are explicitly
+      // non-interactive: without this, destructive stages are denied and the
+      // porter can never write.
+      allowDestructive: !!opts.autoApprove,
       approvalHandler: opts.approvalHandler,
       rollback: true,
       maxIterations: stage === 'porter' ? 24 : 10,
@@ -197,17 +203,16 @@ async function run(opts) {
   };
 
   if (!opts.dryRun && opts.isolate !== false && isGitRepo(projectRoot)) {
-    try {
-      const w = setupWorktree(projectRoot, id, onEvent);
-      worktree = w.worktree;
-      branch = w.branch;
-      worktreeDirty = w.dirty;
-      worktreeCopied = w.copied || 0;
-      worktreeSkipped = w.skippedCount || 0;
-      runRoot = w.worktree;
-    } catch (e) {
-      onEvent({ type: 'status', message: 'worktree unavailable, running in place: ' + (e.message || e) });
-    }
+    // If isolation was requested, failing to create the worktree must fail the
+    // run: continuing in place would touch the main tree the README promises
+    // is never touched.
+    const w = setupWorktree(projectRoot, id, onEvent);
+    worktree = w.worktree;
+    branch = w.branch;
+    worktreeDirty = w.dirty;
+    worktreeCopied = w.copied || 0;
+    worktreeSkipped = w.skippedCount || 0;
+    runRoot = w.worktree;
   }
 
   const stages = [];

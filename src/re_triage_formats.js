@@ -27,7 +27,7 @@ const SCRIPT_FEATURES = {
   ],
   download: [
     /downloadstring/i, /downloadfile/i, /invoke-webrequest/i, /\biwr\b/i, /start-bitstransfer/i,
-    /net\.webclient/i, /urlDownloadToFile/i, /curl\s+[^|\n]*\|\s*(?:ba)?sh/i, /wget\s+[^|\n]*\|\s*(?:ba)?sh/i,
+    /net\.webclient/i, /urlDownloadToFile/i, /curl\s+[^|\n]{0,200}\|\s*(?:ba)?sh/i, /wget\s+[^|\n]{0,200}\|\s*(?:ba)?sh/i,
     /certutil[^\n]*-urlcache/i, /bitsadmin[^\n]*\/transfer/i,
     /\bfetch\s*\(/i, /xmlhttprequest/i, /\bhttps?:\/\//i,
   ],

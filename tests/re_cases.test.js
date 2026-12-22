@@ -355,8 +355,21 @@ test('case MCP tools are registered and fail cleanly on bad arguments', async ()
   const caseId = JSON.parse(created.content[0].text).case.id;
   const fixture = path.join(dataDir, 'mcp-analyze.bin');
   fs.writeFileSync(fixture, 'MZ fixture');
-  const added = await mcp.callTool('re_case_add', { caseId, path: fixture });
-  assert.equal(added.isError, false);
+  const prevAllow = process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST;
+  process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST = dataDir;
+  try {
+    const added = await mcp.callTool('re_case_add', { caseId, path: fixture });
+    assert.equal(added.isError, false);
+    // Paths outside the configured roots must be rejected by the MCP surface.
+    const outside = path.join(os.tmpdir(), 'mcp-outside-' + Date.now() + '.bin');
+    fs.writeFileSync(outside, 'outside');
+    const rejected = await mcp.callTool('re_case_add', { caseId, path: outside });
+    assert.equal(rejected.isError, true);
+    try { fs.unlinkSync(outside); } catch (e) {}
+  } finally {
+    if (prevAllow === undefined) delete process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST;
+    else process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST = prevAllow;
+  }
   const denied = await mcp.callTool('re_case_analyze', { caseId, artifactId: 'A1', analyzer: 'die' });
   assert.equal(denied.isError, true);
   assert.equal(JSON.parse(denied.content[0].text).code, 'CONFIRMATION_REQUIRED');

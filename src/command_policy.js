@@ -27,6 +27,15 @@ const DESTRUCTIVE = [
   /\bmkfs\b/i,
   /\bformat\b/i,
   /(?:curl|wget|iwr|invoke-webrequest)[^|\n]*\|\s*(?:bash|sh|pwsh|powershell|iex)\b/i,
+  // Interpreters that run arbitrary code from a string: the command text is a
+  // program, not an argument, so it must be treated as destructive.
+  /\b(?:node|deno|bun)\s+(?:-e|--eval)\b/i,
+  /\bpython[0-9.]*\s+-c\b/i,
+  /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s-(?:c|command|enc|encodedcommand)\b/i,
+  /\bcmd(?:\.exe)?\s+\/c\b/i,
+  /\b(?:sh|bash|zsh|dash)\s+-c\b/i,
+  /\bperl\s+-e\b|\bruby\s+-e\b|\bphp\s+-r\b/i,
+  /\btruncate\s+-s\b/i,
 ];
 
 const READ_ONLY = [

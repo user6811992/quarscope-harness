@@ -57,7 +57,14 @@ function snapshotFile(filePath, projectRoot) {
       fs.cpSync(full, tree, { recursive: true, dereference: false, force: true });
       rec.tree = tree;
     } else {
-      try { rec.content = fs.readFileSync(full).toString('base64'); } catch (e) {}
+      const MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024;
+      try {
+        const st = fs.statSync(full);
+        if (st.size > MAX_SNAPSHOT_BYTES) throw new Error('file too large to snapshot for undo (' + st.size + ' bytes; limit ' + (MAX_SNAPSHOT_BYTES / 1024 / 1024) + ' MB)');
+        rec.content = fs.readFileSync(full).toString('base64');
+      } catch (e) {
+        if (/too large/.test(String(e.message))) throw e;
+      }
     }
   }
   fs.mkdirSync(dir(), { recursive: true });

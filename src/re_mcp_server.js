@@ -307,6 +307,11 @@ function createHttpHandler(opts) {
   const server = createReMcpServer(opts);
   return async (req, res) => {
     if (req.method === 'POST') {
+      if (!require('./http_utils').isJsonContentType(req)) {
+        res.writeHead(415, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32600, message: 'Content-Type must be application/json' } }));
+        return;
+      }
       const MAX = parseInt(process.env.QUARSCOPE_MCP_MAX_BODY || String(2 * 1024 * 1024), 10);
       let body = ''; let bytes = 0; let done = false;
       req.on('data', (c) => {
@@ -337,6 +342,11 @@ function startHttp(port, host, opts) {
   const handler = createHttpHandler(opts);
   const expected = () => (opts && opts.token) || process.env.QUARSCOPE_TOKEN || process.env.LOCALAI_TOKEN || '';
   const server = http.createServer((req, res) => {
+    if (!require('./http_utils').hostAllowed(req, host) || !require('./http_utils').originMatchesHost(req)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'forbidden host or origin' } }));
+      return;
+    }
     const want = expected();
     if (want) {
       const supplied = extractToken(req).token;

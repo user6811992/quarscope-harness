@@ -390,7 +390,7 @@ async function main() {
     function requestApproval(sid, name, args, writeEvent) {
       if (rememberedApproval(sid, name, args)) return Promise.resolve(true);
       return new Promise((resolve) => {
-        const id = 'ap_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+        const id = 'ap_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(8).toString('hex');
         const timer = setTimeout(() => { pendingApprovals.delete(id); resolve(false); }, 5 * 60 * 1000);
         pendingApprovals.set(id, { resolve, timer, sid, name, args });
         writeEvent({ type: 'approval_request', id, name, args });
@@ -503,6 +503,13 @@ async function main() {
       throw Object.assign(new Error('path outside allowed roots'), { status: 403 });
     }
 
+    // Open mode and the master token keep the historical broad access; only
+    // scoped personal access tokens are confined to the project roots.
+    function assertAllowedForScopedPat(target) {
+      if (!patScopes) return path.resolve(String(target || ''));
+      return assertAllowedPath(target);
+    }
+
     function normalizeHostname(h) {
       return String(h || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     }
@@ -596,6 +603,12 @@ async function main() {
         const arr = (rateHits.get(ip) || []).filter((t) => now - t < rateWindow);
         if (arr.length >= rateLimit) { sendJson(res, 429, { error: 'rate limited' }); return; }
         arr.push(now); rateHits.set(ip, arr);
+        // Drop stale addresses so a long-running server does not grow forever.
+        if (rateHits.size > 1000) {
+          for (const [k, v] of rateHits) {
+            if (!v.length || now - v[v.length - 1] > rateWindow) rateHits.delete(k);
+          }
+        }
       }
 
       try {
@@ -932,7 +945,7 @@ async function main() {
           const st = pipelineJob.status();
           if (!st || st.status !== 'pass' || !st.branch) { sendJson(res, 409, { error: 'only a passing pipeline with a branch can be merged' }); return; }
           try {
-            const commit = require('./worktrees').merge(st.root, st.branch);
+            const commit = require('./worktrees').merge(st.root, st.branch, st.commit);
             sendJson(res, 200, { ok: true, branch: st.branch, commit });
           } catch (e) {
             sendJson(res, e.status || 409, { error: String((e && e.message) || e) });
@@ -1111,6 +1124,8 @@ async function main() {
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/models/scan') {
           const roots = new URL(req.url, 'http://x').searchParams.get('roots');
           const rootList = require('./model_discovery').normalizeRoots(roots);
+          try { for (const r of rootList) assertAllowedForScopedPat(r); }
+          catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           const backend = require('./backends').getType();
           const found = require('./model_discovery').scan(rootList, 500, backend, { budgetMs: 15000 });
           // Also list models from the active backend
@@ -1145,6 +1160,8 @@ async function main() {
         if (req.method === 'POST' && urlPathOnly === '/api/models/preflight') {
           const parsed = await readJson(req);
           if (!parsed || !parsed.model) { sendJson(res, 400, { error: 'model path required' }); return; }
+          try { parsed.model = assertAllowedForScopedPat(parsed.model); }
+          catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           const preflight = require('./gguf_preflight');
           const r = await preflight.scan(parsed.model, parsed);
           if (r.ok && !r.sha256) {
@@ -2293,7 +2310,7 @@ async function main() {
       // Auth when a token is configured.
       const expected = proxyToken();
       if (expected) {
-        const supplied = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '') || new URL(req.url, 'http://x').searchParams.get('token') || '';
+        const supplied = require('./http_utils').extractToken(req).token || '';
         if (!tokenMatches(supplied, expected)) { sendErr(res, 401, 'unauthorized', 'authentication_error'); return; }
       }
       if (req.method === 'GET' && (urlPath === '/v1/models' || urlPath === '/models')) {
@@ -2854,8 +2871,8 @@ async function main() {
       if (t === '/stress') { const r = require('./adversarial').run(); console.log(JSON.stringify(r, null, 2)); rl.prompt(); return; }
       if (t.startsWith('/search-sessions ')) { const hits = require('./session_search').searchSessions(t.slice(17).trim()); console.log('hits:', hits.length); rl.prompt(); return; }
       if (t === '/health') { const ok = await healthCheck(); console.log('backend healthy:', ok, 'circuit open:', isCircuitOpen()); rl.prompt(); return; }
-      if (t.startsWith('/backup ')) { const p = t.slice(8).trim(); backup.backup(p); console.log('backup written:', p); rl.prompt(); return; }
-      if (t.startsWith('/restore ')) { const p = t.slice(9).trim(); backup.restore(p); console.log('restored:', p); rl.prompt(); return; }
+      if (t.startsWith('/backup ')) { const p = t.slice(8).trim(); const r = backup.backup(p); console.log(r.ok ? 'backup written: ' + r.file : 'backup failed: ' + r.error); rl.prompt(); return; }
+      if (t.startsWith('/restore ')) { const p = t.slice(9).trim(); const r = backup.restore(p); console.log(r.ok ? 'restored: ' + p : 'restore failed: ' + r.error); rl.prompt(); return; }
       if (t.startsWith('/vault ')) {
         const parts = t.slice(7).trim().split(/\s+/);
         const cmd = parts[0];

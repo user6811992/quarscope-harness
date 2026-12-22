@@ -157,7 +157,7 @@ function runAdapter(name, samplePath, opts, deps) {
   ];
   let output = null;
   let error = null;
-  if (result.error) error = String(result.error.message || result.error);
+  if (result.error) error = String(sanitizeDeep(String(result.error.message || result.error), replacements, 0));
   else {
     try { output = sanitizeDeep(adapter.parse(String(result.stdout || '')), replacements, 0); }
     catch (e) { output = String(result.stdout || '').slice(0, 4000); }

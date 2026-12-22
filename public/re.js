@@ -18,11 +18,9 @@
     return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
   }
   function getToken() {
-    try {
-      const q = new URL(location.href).searchParams.get('token');
-      if (q) { sessionStorage.setItem('quarscope_token', q); return q; }
-      return sessionStorage.getItem('quarscope_token') || '';
-    } catch (e) { return ''; }
+    // URL query tokens leak through history, logs and referrers; the harness
+    // rejects them, so the UI only reads the session copy.
+    try { return sessionStorage.getItem('quarscope_token') || ''; } catch (e) { return ''; }
   }
   function showAuth(show) {
     const gate = $('authGate');

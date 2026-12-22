@@ -205,6 +205,12 @@ function containerArgs(p, command) {
 function runContainer(p, args, opts, stdin) {
   const timeout = Math.min(opts.timeout || DEFAULT_TIMEOUT, 300000);
   const started = Date.now();
+  // A named container so a timeout can actually stop it: killing the docker
+  // CLI process leaves the container running otherwise.
+  const containerName = 'quarscope-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
+  args = args.slice();
+  const imageIdx = args.indexOf(p.image);
+  if (imageIdx > 0) args.splice(imageIdx, 0, '--name', containerName);
   return new Promise((resolve) => {
     let child;
     try {
@@ -223,6 +229,10 @@ function runContainer(p, args, opts, stdin) {
 
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch (e) {}
+      try {
+        const { spawnSync } = require('child_process');
+        spawnSync(p.runtime, ['rm', '-f', containerName], { stdio: 'ignore', timeout: 10000, windowsHide: true });
+      } catch (e) {}
       resolve({
         ok: false,
         output: (stdout + (stderr ? '\n' + stderr : '')).slice(0, MAX_OUTPUT),

@@ -18,7 +18,7 @@ function unzipEntry(buf, name) {
     const dataStart = i + 30 + nameLen + extraLen;
     if (fileName === name) {
       const comp = buf.slice(dataStart, dataStart + compSize);
-      try { return method === 0 ? comp : zlib.inflateRawSync(comp); } catch (e) { return null; }
+      try { return method === 0 ? comp : zlib.inflateRawSync(comp, { maxOutputLength: 64 * 1024 * 1024 }); } catch (e) { return null; }
     }
     pos = dataStart + compSize;
   }

@@ -44,6 +44,17 @@ const path = require('path');
 
 const DESTRUCTIVE = new Set(['write_file', 'delete_file', 'run_command', 'run_python']);
 
+// Tool-failure logs must not persist secrets the model put in tool args.
+function redactArgs(args) {
+  const out = {};
+  for (const [k, v] of Object.entries(args || {})) {
+    if (/(token|secret|password|passwd|api[_-]?key|credential|authorization)/i.test(k)) out[k] = '[redacted]';
+    else if (typeof v === 'string' && v.length > 500) out[k] = v.slice(0, 500) + '…';
+    else out[k] = v;
+  }
+  return out;
+}
+
 async function runAgent(opts) {
   opts = opts || {};
   const tuning = require('../hardware_profile').resolve(opts.model, { profile: opts.profile });
@@ -195,7 +206,7 @@ async function runAgent(opts) {
   } else if (maxHistory > 0 && msgs.length > maxHistory) {
     const systemMsgs = msgs.filter((m) => m.role === 'system');
     const others = msgs.filter((m) => m.role !== 'system');
-    const kept = others.slice(-maxHistory);
+    const kept = others.slice(compactMod.roundSafeStart(others, others.length - maxHistory));
     msgs = [...systemMsgs, ...kept];
   }
 
@@ -231,7 +242,7 @@ async function runAgent(opts) {
   if (!mergedExternal.ghidra) tools.push(...require('../ghidra').TOOLS);
   if (!mergedExternal.craft) tools.push(...require('../craft').TOOLS);
   tools.push({ type: 'function', function: { name: 'sequential_thinking', description: 'Structured reflective thinking: record a thought, decide if more thoughts needed.', parameters: { type: 'object', properties: { thought: { type: 'string' }, thoughtNumber: { type: 'number' }, totalThoughts: { type: 'number' }, nextThoughtNeeded: { type: 'boolean' }, isRevision: { type: 'boolean' }, branchId: { type: 'string' } } } } });
-  tools.push({ type: 'function', function: { name: 'fetch_url', description: 'Fetch a URL and return its content as Markdown.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
+  if (!offline) tools.push({ type: 'function', function: { name: 'fetch_url', description: 'Fetch a URL and return its content as Markdown.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
   tools.push({ type: 'function', function: { name: 'get_time', description: 'Current time in a timezone.', parameters: { type: 'object', properties: { timezone: { type: 'string' } } } } });
   tools.push(require('../todos').TOOL_DEF);
   tools.push(require('../skills').toolDef(projectRoot));
@@ -296,8 +307,8 @@ async function runAgent(opts) {
         const cc = require('../context_compress');
         if (cc.shouldCompress(msgs, 8000)) {
           const system = msgs.filter((m) => m.role === 'system');
-          const recent = msgs.slice(-4);
-          const old = msgs.slice(system.length, -4);
+          const recent = msgs.slice(compactMod.roundSafeStart(msgs, msgs.length - 4));
+          const old = msgs.slice(system.length, msgs.length - recent.length);
           if (old.length > 0) {
             const summary = await cc.summarize(old, model);
             if (summary) {
@@ -311,7 +322,7 @@ async function runAgent(opts) {
     if (agentCompact && iterations > 1 && require('../capsule').shouldCompact(msgs, typeof agentCompact === 'number' ? agentCompact : 0.8, (tuning.llama && tuning.llama.context) || 32768)) {
       require('../capsule').write(capsuleSession || 'default', msgs, { reason: 'auto-compact', iteration: iterations });
       const system = msgs.filter((m) => m.role === 'system');
-      msgs = system.concat(msgs.slice(-6));
+      msgs = system.concat(msgs.slice(compactMod.roundSafeStart(msgs, msgs.length - 6)));
       archive.push(...(system.length ? [] : []));
     }
     // stop conditions
@@ -424,10 +435,17 @@ async function runAgent(opts) {
 
     msgs.push({ role: 'assistant', content: msg.content || '', tool_calls: toolCalls });
 
-    // parallel tool execution
-    const results = await Promise.all(toolCalls.map(async (tc) => {
+    // The tool schemas sent to the model are a suggestion; the same allow/deny
+    // set must be enforced at execution time (a model can emit any tool name).
+    const availableNames = new Set(tools.map((t) => (t.function || t).name));
+    // Destructive calls (writes, commands, approvals) must not interleave:
+    // run the whole round sequentially when any call is destructive.
+    const execOne = async (tc) => {
       const fn = tc.function || tc;
       const name = fn.name;
+      if (!availableNames.has(name)) {
+        return { name, args: {}, result: { ok: false, output: 'BLOCKED: tool not available in this run: ' + name }, toolCallId: tc.id };
+      }
       const parsedArgs = require('../tool_args').parse(fn.arguments);
       if (parsedArgs.error) {
         return { name, args: {}, result: { ok: false, output: 'invalid tool arguments for ' + name + ': ' + parsedArgs.error }, toolCallId: tc.id };
@@ -447,14 +465,15 @@ async function runAgent(opts) {
       // Do not start new tools once the wall-clock budget is spent; the loop then
       // exits and falls through to the tool-free summary.
       if (pastDeadline()) {
-        return { name, args, result: { ok: false, output: 'skipped: time budget exhausted before this tool ran' } };
+        return { name, args, result: { ok: false, output: 'skipped: time budget exhausted before this tool ran' }, toolCallId: tc.id };
       }
 
       // governance charter
+      let charterApproval = false;
       if (charterObj) {
         const ce = require('../charter').enforce(charterObj, name, args);
         if (!ce.allowed) return { name, args, charterBlocked: ce.reason };
-        if (ce.approval && !effectiveAuto(name)) return { name, args, denied: true };
+        charterApproval = !!ce.approval;
       }
       // debugger breakpoint / step
       if (debuggerInstance) {
@@ -501,7 +520,13 @@ async function runAgent(opts) {
         return { name, args, policyBlocked: 'BLOCKED (MCP policy): ' + (mcpPolicyCheck.rule || name) };
       }
       const mcpHostReview = !!(mcpLookup.has(name) && mcpLookup.get(name).client && mcpLookup.get(name).client.hostState && mcpLookup.get(name).client.hostState.needsReview);
-      if ((DESTRUCTIVE.has(name) || (mcpPolicyCheck && mcpPolicyCheck.requiresApproval) || mcpHostReview) && !effectiveAuto(name)) {
+      const patchWrite = name === 'propose_patch' && args && args.dryRun === false;
+      // Policy "ask" and charter require_approval always ask: full-auto mode
+      // must not silently bypass an explicit policy. Destructive tools (and
+      // non-dry-run patching) follow the effective auto-approval rules.
+      const policyAsks = !!(mcpPolicyCheck && mcpPolicyCheck.requiresApproval) || mcpHostReview || charterApproval;
+      const approvalRequired = policyAsks || ((DESTRUCTIVE.has(name) || patchWrite) && !effectiveAuto(name));
+      if (approvalRequired) {
         // PermissionRequest hook
         const pr = await hooks.run('PermissionRequest', { toolName: name, toolInput: args, riskLevel: 'high' });
         let approved;
@@ -516,7 +541,7 @@ async function runAgent(opts) {
           }
         }
         if (!approved) {
-          return { name, args, denied: true };
+          return { name, args, denied: true, toolCallId: tc.id };
         }
       }
       const toolSpan = tracer ? tracer.startSpan('tool:' + name, { name }) : null;
@@ -565,7 +590,7 @@ async function runAgent(opts) {
             subagentCount += 1;
             const profilesMod = require('../agents/profiles');
             const subProfile = profilesMod.getProfile(args.agent || 'default');
-            const subMsgs = msgs.filter((m) => m.role !== 'tool').concat([{ role: 'user', content: args.instruction || '' }]);
+            const subMsgs = msgs.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && m.tool_calls)).concat([{ role: 'user', content: args.instruction || '' }]);
             const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
@@ -639,9 +664,10 @@ async function runAgent(opts) {
           const prefix = name.slice(0, name.indexOf('_') + 1);
           result = require('../integrations/retools').runTool(prefix, name, args);
         } else {
-          if (rollback && (name === 'write_file' || name === 'delete_file')) {
+          if (rollback && (name === 'write_file' || name === 'delete_file' || (name === 'propose_patch' && args.dryRun === false))) {
             try {
-              const rbId = require('../rollback').snapshotFile(args.path, projectRoot);
+              const snapPath = name === 'propose_patch' ? path.join(projectRoot, 'package.json') : args.path;
+              const rbId = require('../rollback').snapshotFile(snapPath, projectRoot);
               toolLog.push({ name: '__rollback__', args: { path: args.path }, resultPreview: rbId, ok: true });
             } catch (e) {
               return { name, args, result: { ok: false, output: 'rollback snapshot failed: ' + (e.message || e) }, toolCallId: tc.id };
@@ -688,54 +714,61 @@ async function runAgent(opts) {
       // invalidate cache on writes
       if (name === 'write_file' || name === 'delete_file' || name === 'edit_file') require('../tool_cache').clear();
       return { name, args, result, toolCallId: tc.id };
-    }));
+    };
+    let results;
+    if (toolCalls.some((tc) => DESTRUCTIVE.has((tc.function || tc).name))) {
+      results = [];
+      for (const tc of toolCalls) results.push(await execOne(tc));
+    } else {
+      results = await Promise.all(toolCalls.map(execOne));
+    }
 
     for (const r of results) {
       if (r.debugPaused) {
         const preview = 'PAUSED (debugger): ' + r.name;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.actionBlocked) {
         const preview = r.actionBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.charterBlocked) {
         const preview = r.charterBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.readOnlyBlocked) {
         const preview = r.readOnlyBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.policyBlocked) {
         const preview = r.policyBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.ringBlocked) {
         const preview = r.ringBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       if (r.hookBlocked) {
         const preview = r.hookBlocked;
-        toolLog.push({ name: r.name, args: r.args, resultPreview: preview });
+        toolLog.push({ name: r.name, args: r.args, resultPreview: preview, ok: false });
         onEvent({ type: 'tool_result', name: r.name, preview });
         msgs.push({ role: 'tool', content: preview, name: r.name, tool_call_id: r.toolCallId });
         continue;
@@ -751,7 +784,7 @@ async function runAgent(opts) {
         const denied = 'BLOCKED (approval denied): ' + r.name;
         toolLog.push({ name: r.name, args: r.args, resultPreview: denied, ok: false });
         onEvent({ type: 'approval_denied', name: r.name });
-        msgs.push({ role: 'tool', content: denied, name: r.name });
+        msgs.push({ role: 'tool', content: denied, name: r.name, tool_call_id: r.toolCallId });
         continue;
       }
       let preview = '';
@@ -763,7 +796,7 @@ async function runAgent(opts) {
       if (r.result && r.result.ok === false) {
         try {
           fs.appendFileSync(path.join(DATA_DIR, 'tool-failures.log'), JSON.stringify({
-            ts: new Date().toISOString(), tool: r.name, args: r.args, error: previewStr.slice(0, 2000),
+            ts: new Date().toISOString(), tool: r.name, args: redactArgs(r.args), error: previewStr.slice(0, 2000),
           }) + '\n');
         } catch (e) { /* logging is best-effort */ }
       }

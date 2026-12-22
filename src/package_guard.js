@@ -37,20 +37,24 @@ function levenshtein(a, b) {
   return d[m][n];
 }
 
+function parseNpmLike(tokens, out) {
+  for (const tok of tokens.split(/\s+/)) {
+    if (!tok || tok.startsWith('-')) continue;
+    const name = tok.startsWith('@') ? tok.split('@').slice(0, 2).join('@') : tok.split('@')[0];
+    const version = tok.includes('@') && !tok.startsWith('@') ? tok.split('@')[1] : (tok.startsWith('@') ? tok.split('@')[2] : null);
+    if (name) out.push({ manager: 'npm', name, version: version || null, raw: tok });
+  }
+}
+
 function parsePackages(command) {
   const cmd = String(command || '');
   const out = [];
-  // npm i pkg@1 / npm install pkg --save
-  const npm = /npm\s+(?:i|install|add)\s+([^&|;]+)/i.exec(cmd);
-  if (npm) {
-    for (const tok of npm[1].split(/\s+/)) {
-      if (!tok || tok.startsWith('-')) continue;
-      const name = tok.startsWith('@') ? tok.split('@').slice(0, 2).join('@') : tok.split('@')[0];
-      const version = tok.includes('@') && !tok.startsWith('@') ? tok.split('@')[1] : (tok.startsWith('@') ? tok.split('@')[2] : null);
-      if (name) out.push({ manager: 'npm', name, version: version || null, raw: tok });
-    }
-  }
-  const pip = /pip3?\s+install\s+([^&|;]+)/i.exec(cmd);
+  // The leading boundary matters: without it, "pnpm add" matches as "npm add".
+  const npm = /(?:^|[\s;&|])npm\s+(?:i|install|add)\s+([^&|;]+)/i.exec(cmd);
+  if (npm) parseNpmLike(npm[1], out);
+  const alt = /(?:^|[\s;&|])(?:yarn|pnpm|bun)\s+(?:add|install|i)\s+([^&|;]+)/i.exec(cmd);
+  if (alt) parseNpmLike(alt[1], out);
+  const pip = /(?:^|[\s;&|])(?:pip3?|uv\s+pip)\s+install\s+([^&|;]+)/i.exec(cmd);
   if (pip) {
     for (const tok of pip[1].split(/\s+/)) {
       if (!tok || tok.startsWith('-')) continue;
@@ -120,11 +124,15 @@ function checkCommand(command, opts) {
   }
   const results = pkgs.map(checkPackage);
   const denied = results.filter((r) => !r.allowed);
+  // Pinned names can still be pulled from an attacker registry or config file.
+  const INSTALL = /(?:^|[\s;&|])(?:npm|yarn|pnpm|bun|pip3?|uv|cargo)\b[^\n]*\b(?:install|add|i|ci)\b/i;
+  const REDIRECT = /(?:^|\s)(?:--registry|--index-url|--extra-index-url|--userconfig|--globalconfig|--prefix|--target|-i)(?:=|\s)/i;
+  const redirected = segments.filter((s) => INSTALL.test(s) && REDIRECT.test(s));
   return {
     command,
     packages: results,
-    decision: denied.length ? 'deny' : (results.length ? 'allow' : 'not-an-install'),
-    reasons: denied.flatMap((d) => d.reasons),
+    decision: (denied.length || redirected.length) ? 'deny' : (results.length ? 'allow' : 'not-an-install'),
+    reasons: denied.flatMap((d) => d.reasons).concat(redirected.map((s) => 'install redirects registry/config: ' + s.trim().slice(0, 120))),
     opts: { strict: Boolean(opts.strict) },
   };
 }

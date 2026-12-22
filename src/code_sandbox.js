@@ -54,7 +54,7 @@ function run(code, lang, opts) {
 
     if (runtime === 'docker' || runtime === 'podman') {
       const bin = runtime;
-      const args = ['run', '--rm', '-i', '--network=none', '--memory=256m', '--cpus=0.5', '-v', tmpFile + ':/tmp/code' + langConfig.ext + ':ro', langConfig.image].concat(langConfig.runCmd('/tmp/code' + langConfig.ext));
+      const args = ['run', '--rm', '-i', '--network=none', '--memory=256m', '--cpus=0.5', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=256', '-v', tmpFile + ':/tmp/code' + langConfig.ext + ':ro', langConfig.image].concat(langConfig.runCmd('/tmp/code' + langConfig.ext));
       child = spawn(bin, args, { timeout });
     } else {
       // Local subprocess fallback.

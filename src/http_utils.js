@@ -52,4 +52,33 @@ function extractToken(req) {
   return { token: '', source: null };
 }
 
-module.exports = { resolvePublicPath, tokenMatches, extractToken };
+// Local-only HTTP transports (MCP servers) must reject DNS-rebinding Host
+// headers and cross-origin browser requests, like the main web server does.
+function hostAllowed(req, boundHost) {
+  const hostHeader = String((req.headers && req.headers.host) || '');
+  if (!hostHeader) return false;
+  let u;
+  try { u = new URL('http://' + hostHeader); } catch (e) { return false; }
+  if (u.username || u.password || (u.pathname && u.pathname !== '/') || u.search || u.hash) return false;
+  const name = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const allowed = new Set(['127.0.0.1', 'localhost', '::1']);
+  const bound = String(boundHost || '127.0.0.1').toLowerCase();
+  if (bound !== '0.0.0.0' && bound !== '::') allowed.add(bound);
+  if (allowed.has(name)) return true;
+  // When bound to a wildcard address, LAN clients use an IP literal; a DNS
+  // name is exactly what a rebinding attack needs, so it stays rejected.
+  if ((bound === '0.0.0.0' || bound === '::') && require('net').isIP(name)) return true;
+  return false;
+}
+
+function originMatchesHost(req) {
+  const origin = req.headers && req.headers.origin;
+  if (origin === undefined) return true;
+  try { return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase(); } catch (e) { return false; }
+}
+
+function isJsonContentType(req) {
+  return /application\/json/i.test(String((req.headers && req.headers['content-type']) || ''));
+}
+
+module.exports = { resolvePublicPath, tokenMatches, extractToken, hostAllowed, originMatchesHost, isJsonContentType };

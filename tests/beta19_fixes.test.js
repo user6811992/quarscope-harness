@@ -65,7 +65,11 @@ test('beta19: MCP missing/invalid tool arguments return a tool error, not JSON-R
   const mcp = require('../src/mcp_server');
   const dir = tmp('qs-mcp-args-');
   const prev = process.env.QUARSCOPE_PROJECT_ROOT;
+  const prevDestructive = process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE;
   process.env.QUARSCOPE_PROJECT_ROOT = dir;
+  // This test covers argument validation, so opt past the MCP destructive-tool
+  // default gate (see review_fixes.test.js for that gate itself).
+  process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE = 'true';
   try {
     for (const tool of ['read_file', 'write_file', 'delete_file']) {
       const r = await mcp.callTool(tool, {});
@@ -79,6 +83,7 @@ test('beta19: MCP missing/invalid tool arguments return a tool error, not JSON-R
     }
   } finally {
     if (prev === undefined) delete process.env.QUARSCOPE_PROJECT_ROOT; else process.env.QUARSCOPE_PROJECT_ROOT = prev;
+    if (prevDestructive === undefined) delete process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE; else process.env.QUARSCOPE_MCP_ALLOW_DESTRUCTIVE = prevDestructive;
     rm(dir);
   }
 });

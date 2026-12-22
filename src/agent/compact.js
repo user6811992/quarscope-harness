@@ -18,6 +18,15 @@ async function summarize(messages, model, onChunk) {
   }
 }
 
+// A history slice must never begin with tool results whose assistant
+// tool_calls message was cut off: strict OpenAI-compatible backends reject it.
+// Walk the start index back until the round is intact.
+function roundSafeStart(messages, start) {
+  let i = Math.max(0, Math.min(start, messages.length));
+  while (i > 0 && messages[i] && messages[i].role === 'tool') i--;
+  return i;
+}
+
 // Compact: keep system messages + last `keep` non-system messages; summarize the rest.
 async function compactMessages(opts) {
   opts = opts || {};
@@ -28,8 +37,9 @@ async function compactMessages(opts) {
   const systemMsgs = messages.filter((m) => m.role === 'system');
   const others = messages.filter((m) => m.role !== 'system');
   if (others.length <= threshold) return { messages, archived: [] };
-  const toSummarize = others.slice(0, others.length - keep);
-  const kept = others.slice(others.length - keep);
+  const cut = roundSafeStart(others, others.length - keep);
+  const toSummarize = others.slice(0, cut);
+  const kept = others.slice(cut);
   const summary = await summarize(toSummarize, model);
   const out = [...systemMsgs];
   if (summary) {
@@ -39,4 +49,4 @@ async function compactMessages(opts) {
   return { messages: out, archived: toSummarize };
 }
 
-module.exports = { compactMessages, summarize };
+module.exports = { compactMessages, summarize, roundSafeStart };
