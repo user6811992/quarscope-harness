@@ -77,7 +77,9 @@ test('v080: secondary pages load the auth shim', () => {
   const shim = read('public/authtoken.js');
   assert.match(shim, /Authorization/);
   assert.match(shim, /EventSource/);
-  assert.match(shim, /withToken/);
+  // The token must never travel in a URL.
+  assert.doesNotMatch(shim, /searchParams\.set\('token'/);
+  assert.doesNotMatch(shim, /searchParams\.get\('token'\)/);
 });
 
 test('v080: service worker is network-first for navigations', () => {

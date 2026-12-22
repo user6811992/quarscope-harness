@@ -81,4 +81,24 @@ function isJsonContentType(req) {
   return /application\/json/i.test(String((req.headers && req.headers['content-type']) || ''));
 }
 
-module.exports = { resolvePublicPath, tokenMatches, extractToken, hostAllowed, originMatchesHost, isJsonContentType };
+// Read at most `cap` bytes from a fetch Response without buffering the rest.
+async function readCapped(res, cap) {
+  if (!res || !res.body || typeof res.body.getReader !== 'function') return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let out = '';
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > cap) { try { await reader.cancel(); } catch (e) {} break; }
+      out += decoder.decode(value, { stream: true });
+    }
+    out += decoder.decode();
+  } catch (e) { /* return what was read */ }
+  return out;
+}
+
+module.exports = { resolvePublicPath, tokenMatches, extractToken, hostAllowed, originMatchesHost, isJsonContentType, readCapped };

@@ -47,7 +47,8 @@ function expandCronField(field, min, max, names) {
     let step = 1;
     if (p.includes('/')) {
       const [range, st] = p.split('/');
-      step = parseInt(st, 10) || 1;
+      step = parseInt(st, 10);
+      if (!Number.isFinite(step) || step < 1) throw new Error('invalid cron step: ' + st);
       p = range;
     }
     let start = min, end = max;

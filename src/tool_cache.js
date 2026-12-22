@@ -8,8 +8,8 @@ const CACHEABLE = new Set([
   'get_state', 'browser_snapshot',
 ]);
 
-// Tools that can mutate the filesystem or state — invalidate cache on these.
-const MUTATING = new Set(['write_file', 'delete_file', 'edit_file', 'run_command']);
+// Tools that can mutate the filesystem or state - invalidate cache on these.
+const MUTATING = new Set(['write_file', 'delete_file', 'edit_file', 'run_command', 'run_python', 'propose_patch']);
 
 const cache = new Map(); // key -> { result, ts, hits }
 const TTL_MS = 60000; // 1 minute

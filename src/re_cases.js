@@ -1169,5 +1169,5 @@ module.exports = {
   casesRoot, createCase, listCases, getCase, addArtifact, addArtifactFile, addArtifactBuffer,
   addNote, timeline, importFolder, getArtifact, analyzeArtifact,
   triageCase, buildReport, getReport, playbook, board, reportDiff, verifyCase, exportCase,
-  tools, dispatch,
+  tools, dispatch, mcpAllowedRoots,
 };

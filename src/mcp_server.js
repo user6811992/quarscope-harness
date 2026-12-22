@@ -43,6 +43,33 @@ function toolsList() {
 async function callTool(name, args) {
   args = args || {};
   const projectRoot = projectRootPath();
+  // Privileged MCP tools mutate trust, install state or run analyzers. A JSON
+  // `confirmed:true` from the client is not user confirmation, so these need an
+  // explicit operator opt-in.
+  const ADMIN_TOOLS = /^(backend_ensure|model_trust_set|hardware_profile_(save|apply|import)|connection_profile_(save|apply|remove)|model_bridge_sync|model_canary_run|model_canary_batch|re_case_analyze|hardware_autotune)$/;
+  if (ADMIN_TOOLS.test(name) && process.env.QUARSCOPE_MCP_ALLOW_ADMIN !== 'true') {
+    return { content: [{ type: 'text', text: 'BLOCKED: ' + name + ' is an admin tool; set QUARSCOPE_MCP_ALLOW_ADMIN=true to allow it over MCP.' }], isError: true };
+  }
+  // Caller-supplied filesystem paths stay inside the configured project roots.
+  const pathArgs = [];
+  if (name === 're_triage') pathArgs.push(args.path);
+  if (name === 'model_preflight_scan') pathArgs.push(args.model);
+  if (name === 'model_canary_run') pathArgs.push(args.path || args.model);
+  if (name === 'model_canary_batch') pathArgs.push(args.root, args.dir, ...(Array.isArray(args.roots) ? args.roots : []), ...(Array.isArray(args.models) ? args.models : []));
+  if (name === 'model_bridge_sync') pathArgs.push(args.root);
+  if (name.startsWith('model_fit') && args.model) pathArgs.push(args.model);
+  for (const p of pathArgs) {
+    if (!p) continue;
+    try {
+      const security = require('./core/security');
+      const path = require('path');
+      const real = security.realpathLoose(path.resolve(String(p)));
+      const inside = require('./re_cases').mcpAllowedRoots().some((r) => security.isInside(security.realpathLoose(r), real));
+      if (!inside) return { content: [{ type: 'text', text: 'BLOCKED: path is outside the allowed roots: ' + p }], isError: true };
+    } catch (e) {
+      return { content: [{ type: 'text', text: 'BLOCKED: could not validate path: ' + String((e && e.message) || e) }], isError: true };
+    }
+  }
   // built-in direct handlers for a curated subset
   if (name === 'get_time') return { content: [{ type: 'text', text: JSON.stringify(require('./time_tool').now(args.timezone)) }] };
   if (['create_entities', 'create_relations', 'add_observations', 'search_nodes', 'read_graph'].includes(name)) return require('./graph_mcp').handle(name, args);
@@ -67,7 +94,7 @@ async function callTool(name, args) {
     const r = require('./network_checks').dispatch(name, args);
     return { content: [{ type: 'text', text: JSON.stringify(r instanceof Promise ? await r : r) }] };
   }
-  if (name.startsWith('re_case_')) { const r = require('./re_cases').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && r.ok === false }; }
+  if (name.startsWith('re_case_')) { const r = require('./re_cases').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && (r.ok === false || r.partial === true) }; }
   if (name.startsWith('re_triage')) { const r = require('./re_triage').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && r.ok === false }; }
   // generic coding tools
   const coding = require('./tools/coding');

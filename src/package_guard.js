@@ -54,6 +54,11 @@ function parsePackages(command) {
   if (npm) parseNpmLike(npm[1], out);
   const alt = /(?:^|[\s;&|])(?:yarn|pnpm|bun)\s+(?:add|install|i)\s+([^&|;]+)/i.exec(cmd);
   if (alt) parseNpmLike(alt[1], out);
+  // npx/bunx and <pm> exec/dlx download and run a package too.
+  const npx = /(?:^|[\s;&|])(?:npx|bunx)\s+([^&|;]+)/i.exec(cmd);
+  if (npx) parseNpmLike(npx[1], out);
+  const dlx = /(?:^|[\s;&|])(?:npm|pnpm|yarn)\s+(?:exec|dlx)\s+([^&|;]+)/i.exec(cmd);
+  if (dlx) parseNpmLike(dlx[1], out);
   const pip = /(?:^|[\s;&|])(?:pip3?|uv\s+pip)\s+install\s+([^&|;]+)/i.exec(cmd);
   if (pip) {
     for (const tok of pip[1].split(/\s+/)) {
@@ -128,11 +133,20 @@ function checkCommand(command, opts) {
   const INSTALL = /(?:^|[\s;&|])(?:npm|yarn|pnpm|bun|pip3?|uv|cargo)\b[^\n]*\b(?:install|add|i|ci)\b/i;
   const REDIRECT = /(?:^|\s)(?:--registry|--index-url|--extra-index-url|--userconfig|--globalconfig|--prefix|--target|-i)(?:=|\s)/i;
   const redirected = segments.filter((s) => INSTALL.test(s) && REDIRECT.test(s));
+  // `npm install` / `npm ci` with no package arguments install from whatever
+  // manifest/lockfile happens to be present - no pinned review possible.
+  const bareInstall = segments.filter((seg) => {
+    const m = /(?:^|[\s;&|])(?:npm|yarn|pnpm|bun)\s+(?:install|i|ci)\b(.*)$/i.exec(seg);
+    if (!m) return false;
+    return !m[1].split(/\s+/).some((tok) => tok && !tok.startsWith('-'));
+  });
   return {
     command,
     packages: results,
-    decision: (denied.length || redirected.length) ? 'deny' : (results.length ? 'allow' : 'not-an-install'),
-    reasons: denied.flatMap((d) => d.reasons).concat(redirected.map((s) => 'install redirects registry/config: ' + s.trim().slice(0, 120))),
+    decision: (denied.length || redirected.length || bareInstall.length) ? 'deny' : (results.length ? 'allow' : 'not-an-install'),
+    reasons: denied.flatMap((d) => d.reasons)
+      .concat(redirected.map((s) => 'install redirects registry/config: ' + s.trim().slice(0, 120)))
+      .concat(bareInstall.map((s) => 'install has no pinned package arguments: ' + s.trim().slice(0, 120))),
     opts: { strict: Boolean(opts.strict) },
   };
 }

@@ -220,8 +220,11 @@
     let verifyHtml = '';
     if (state.verify) {
       const v = state.verify;
-      verifyHtml = '<div class="section"><h3>Integrity verification</h3><div class="verify-box ' + (v.ok ? 'verify-ok' : 'verify-bad') + '">' +
-        '<strong>' + (v.ok ? 'Verified' : 'Verification failed') + '</strong><ul class="verify-list">' +
+      const partial = v.ok && v.partial;
+      verifyHtml = '<div class="section"><h3>Integrity verification</h3><div class="verify-box ' + (!v.ok ? 'verify-bad' : (partial ? 'verify-warn' : 'verify-ok')) + '">' +
+        '<strong>' + (!v.ok ? 'Verification failed' : (partial ? 'Verified (partial)' : 'Verified')) + '</strong>' +
+        (partial && Array.isArray(v.warnings) && v.warnings.length ? '<p class="hint">' + v.warnings.map(esc).join('<br>') + '</p>' : '') +
+        '<ul class="verify-list">' +
         (v.checks || []).map((ch) => '<li>' + (ch.ok === false ? '✗' : '✓') + ' ' + esc(ch.name) + ' — ' + esc(ch.detail) + '</li>').join('') +
         '</ul></div></div>';
     }
@@ -472,7 +475,7 @@
     const verify = $('btnVerify');
     if (verify) verify.addEventListener('click', () => run(async () => {
       state.verify = await api(casePath('/verify'));
-      setStatus(state.verify.ok ? 'Integrity verified.' : 'Verification failed.', state.verify.ok ? 'ok' : 'error');
+      setStatus(state.verify.ok ? (state.verify.partial ? 'Integrity verified (partial): some checks were skipped.' : 'Integrity verified.') : 'Verification failed.', state.verify.ok && !state.verify.partial ? 'ok' : 'error');
     }));
     const md = $('btnExportMd');
     if (md) md.addEventListener('click', () => downloadExport('md'));

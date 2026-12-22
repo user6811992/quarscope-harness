@@ -17,6 +17,8 @@ async function stream(token, prompt, res, opts) {
       messages: [{ role: 'user', content: prompt }],
       projectRoot: opts.projectRoot || process.cwd(),
       autoApprove: true,
+      // Tools execute from a stream-scoped token, so keep them to observation.
+      readOnly: true,
       signal: opts.signal,
       onEvent: (e) => {
         if (e.type === 'token') frame({ type: 'token', content: e.content });

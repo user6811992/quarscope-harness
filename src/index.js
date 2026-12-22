@@ -27,6 +27,18 @@ if (process.platform !== 'win32') process.title = 'quarscope';
 process.env.QUARSCOPE_HARNESS = '1';
 
 const CLI_VALUE_FLAGS = new Set(['--model', '--root', '--agent', '--approval-mode', '--bot', '--port', '--profile', '--add-dir']);
+
+// Sandbox by default when a container runtime and the image are actually
+// available; otherwise keep host execution (resolveMode({sandbox:true}) would
+// fail closed and block every command on machines without Docker).
+let _autoSandbox;
+function autoSandboxAvailable() {
+  if (_autoSandbox === undefined) {
+    try { _autoSandbox = require('./sandbox_exec').resolveMode({ sandbox: true }) === 'container'; }
+    catch (e) { _autoSandbox = false; }
+  }
+  return _autoSandbox;
+}
 function cliOptionValue(args, name) {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : '';
@@ -248,7 +260,7 @@ async function main() {
       let reason = 'complete';
       await lifecycle.emit('turn_start');
       try {
-        const r = await runAgent({ model: tuiModel, messages: [{ role: 'user', content: cmd }], projectRoot: projectRootPath(), autoApprove: true, signal: ac.signal, onEvent: () => {}, contextFiles: true, addDirs: tuiAddDirs, allowShell: tuiAllowShell, autoSkills: tuiAutoSkills });
+        const r = await runAgent({ model: tuiModel, messages: [{ role: 'user', content: cmd }], projectRoot: projectRootPath(), autoApprove: true, allowDestructive: true, charter: true, sandbox: autoSandboxAvailable(), signal: ac.signal, onEvent: () => {}, contextFiles: true, addDirs: tuiAddDirs, allowShell: tuiAllowShell, autoSkills: tuiAutoSkills });
         const finalText = (r.final && r.final.final) || '(no reply)';
         if (ac.signal.aborted) reason = 'cancelled';
         else if (/^error:/i.test(String(finalText))) reason = 'error';
@@ -602,8 +614,10 @@ async function main() {
             const allowed = patScopes.includes('*') || patScopes.includes(required) || (required === 'read' && patScopes.includes('execute'));
             if (!allowed) { sendJson(res, 403, { error: 'insufficient_scope', required, granted: patScopes }); return; }
           }
-          // Admin-only routes: PATs cannot change auth/backend config.
-          if (req.method === 'POST' && (urlPathOnly === '/api/config' || urlPathOnly === '/api/backend' || urlPathOnly === '/api/endpoints' || urlPathOnly === '/api/endpoints/delete')) {
+          // Admin-only mutations: PATs cannot change auth, backend, install, trust or project state.
+          const ADMIN_PREFIXES = ['/api/config', '/api/backend', '/api/endpoints', '/api/mcp/', '/api/hardware-profiles', '/api/connection-profiles', '/api/models/trust', '/api/projects'];
+          const isAdminMutation = req.method !== 'GET' && ADMIN_PREFIXES.some((p) => urlPathOnly === p || urlPathOnly.startsWith(p.endsWith('/') ? p : p + '/'));
+          if (isAdminMutation) {
             sendJson(res, 403, { error: 'admin token required' }); return;
           }
         }
@@ -642,6 +656,11 @@ async function main() {
           else if (approvalMode === 'auto-edit') systemPrompt += ' Auto-edit mode: non-destructive tools may run without approval; writes and commands still ask.';
           else if (approvalMode === 'full-auto') systemPrompt += ' Full-auto mode: tools may run without approval; prefer the least destructive action.';
           const __msg = String(parsed.message || '').trim();
+          // Slash commands mutate global config even though they arrive as chat.
+          if ((patScopes || readOnly) && /^\/(?:backend|model)\b/i.test(__msg)) {
+            sendJson(res, 403, { error: 'admin token required for /backend or /model' + (readOnly ? ' in read-only mode' : '') });
+            return;
+          }
           // Deterministic chat commands.
           let __cmdReply = null;
           const mBackend = __msg.match(/^\/backend\s+(\S+)\s*$/i) || __msg.match(/^change the backend to\s+(\S+)\s*$/i);
@@ -693,6 +712,8 @@ async function main() {
                 approvalMode,
                 readOnly,
                 rollback: true,
+                charter: true,
+                sandbox: autoSandboxAvailable(),
                 approvalHandler: (toolName, toolArgs) => requestApproval(sid, toolName, toolArgs, writeEvent),
               });
               const reply = (result.final && result.final.final) || fullReply;
@@ -730,6 +751,8 @@ async function main() {
             approvalMode,
             readOnly,
             rollback: true,
+            charter: true,
+            sandbox: autoSandboxAvailable(),
             // Non-streaming chat has no event channel, so a prompt cannot reach the UI.
             approvalHandler: async () => false,
           }).finally(() => inflight.delete(sid));
@@ -1141,7 +1164,7 @@ async function main() {
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/models/scan') {
           const roots = new URL(req.url, 'http://x').searchParams.get('roots');
           const rootList = require('./model_discovery').normalizeRoots(roots);
-          try { for (const r of rootList) assertAllowedForScopedPat(r); }
+          try { for (const r of (rootList || [])) assertAllowedForScopedPat(r); }
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           const backend = require('./backends').getType();
           const found = require('./model_discovery').scan(rootList, 500, backend, { budgetMs: 15000 });
@@ -2424,7 +2447,7 @@ async function main() {
     const replAllowShell = args.includes('--allow-shell') || process.env.QUARSCOPE_ALLOW_SHELL === 'true';
     const replAutoSkills = !args.includes('--no-auto-skills') && process.env.QUARSCOPE_NO_AUTO_SKILLS !== 'true';
     let root = projectRootPath();
-    let sandbox = false;
+    let sandbox = autoSandboxAvailable();
     let autoApprove = args.includes('--auto-approve') || process.env.QUARSCOPE_AUTO_APPROVE === 'true';
     let offline = OFFLINE;
     let approvalMode = process.env.QUARSCOPE_APPROVAL_MODE || null;
@@ -2951,7 +2974,7 @@ async function main() {
 
   let model = process.env.QUARSCOPE_MODEL || 'qwen4';
   let root = projectRootPath();
-  let sandbox = false;
+  let sandbox = autoSandboxAvailable();
   let autoApprove = process.env.QUARSCOPE_AUTO_APPROVE === 'true';
   let offline = OFFLINE;
   let agentName = 'default';

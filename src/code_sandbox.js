@@ -47,14 +47,17 @@ function run(code, lang, opts) {
 
   return new Promise((resolve) => {
     const startTime = Date.now();
-    const tmpFile = path.join(os.tmpdir(), 'sandbox-' + Date.now() + langConfig.ext);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-sandbox-'));
+    const tmpFile = path.join(tmpDir, 'code' + langConfig.ext);
     fs.writeFileSync(tmpFile, code);
     let child;
-    let cleanup = () => { try { fs.unlinkSync(tmpFile); } catch (e) {} };
+    let containerName = null;
+    const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {} };
 
     if (runtime === 'docker' || runtime === 'podman') {
       const bin = runtime;
-      const args = ['run', '--rm', '-i', '--network=none', '--memory=256m', '--cpus=0.5', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=256', '-v', tmpFile + ':/tmp/code' + langConfig.ext + ':ro', langConfig.image].concat(langConfig.runCmd('/tmp/code' + langConfig.ext));
+      containerName = 'quarscope-cs-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
+      const args = ['run', '--rm', '--name', containerName, '-i', '--network=none', '--memory=256m', '--cpus=0.5', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=256', '-v', tmpFile + ':/tmp/code' + langConfig.ext + ':ro', langConfig.image].concat(langConfig.runCmd('/tmp/code' + langConfig.ext));
       child = spawn(bin, args, { timeout });
     } else {
       // Local subprocess fallback.
@@ -64,8 +67,14 @@ function run(code, lang, opts) {
         return;
       }
       if (lang === 'rust') {
-        const out = tmpFile.replace(/\.rs$/, '');
-        child = spawn('sh', ['-c', 'rustc ' + tmpFile + ' -o ' + out + ' && ' + out], { timeout, shell: true });
+        const out = path.join(tmpDir, 'code-bin' + (process.platform === 'win32' ? '.exe' : ''));
+        const c = require('child_process').spawnSync('rustc', [tmpFile, '-o', out], { timeout, windowsHide: true });
+        if (!c || c.status !== 0) {
+          cleanup();
+          resolve({ ok: false, error: 'rustc failed', stderr: String((c && c.stderr) || '').slice(0, 10000), runtime, durationMs: Date.now() - startTime });
+          return;
+        }
+        child = spawn(out, [], { timeout });
       } else if (lang === 'go') {
         child = spawn('go', ['run', tmpFile], { timeout });
       } else if (lang === 'bash') {
@@ -82,6 +91,9 @@ function run(code, lang, opts) {
 
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch (e) {}
+      if (containerName) {
+        try { require('child_process').spawnSync(runtime, ['rm', '-f', containerName], { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch (e) {}
+      }
       cleanup();
       resolve({ ok: false, error: 'timeout after ' + timeout + 'ms', stdout: stdout.slice(0, 10000), stderr: stderr.slice(0, 10000), durationMs: Date.now() - startTime, runtime });
     }, timeout);

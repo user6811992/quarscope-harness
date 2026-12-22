@@ -406,16 +406,27 @@ function analyzeStrings(strings, opts) {
   // Version strings and ASN.1 OIDs look like IPv4; keep addresses only when a
   // URL or network-context string mentions them.
   const netWords = ['http://', 'https://', 'ftp://', 'connect', 'socket', 'host', 'server', 'address', 'gate', 'remote'];
+  // One pass over network-context strings instead of (ips x strings):
+  // collect every IPv4-shaped token once, then intersect with the extracted IOC list.
+  const netContext = all.filter((s) => /^https?:\/\//i.test(s) || netWords.some((w) => s.toLowerCase().includes(w)));
+  const seenIps = new Set();
+  const ipTokenRe = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+  const netJoined = netContext.join('\n');
+  let ipm;
+  while ((ipm = ipTokenRe.exec(netJoined))) seenIps.add(ipm[0]);
   iocs.ipv4 = iocs.ipv4.filter((v) => {
     if (/\.(0\.0|255)$/.test(v) || v.startsWith('0.')) return false;
-    return all.some((s) => s.includes(v) && (/^https?:\/\//i.test(s) || netWords.some((w) => s.toLowerCase().includes(w))));
+    return seenIps.has(v);
   });
+  const deadline = opts.deadline || 0;
+  const over = () => Boolean(deadline) && Date.now() > deadline;
   const groups = {};
   const suspicious = [];
   const seen = new Set();
   for (const [group, tokens] of Object.entries(KEYWORDS)) {
     groups[group] = [];
     for (const s of all) {
+      if (over()) break;
       const low = s.toLowerCase();
       // The sample's own name is baseline context, not a suspicious string.
       if (sampleStem.length >= 4 && low.includes(sampleStem)) continue;
@@ -527,7 +538,9 @@ function verdictFor(score) {
   return 'No strong static indicators';
 }
 
-function triage(filePath) {
+function triage(filePath, opts) {
+  opts = opts || {};
+  const deadline = Date.now() + (Number(opts.timeoutMs) || Number(process.env.QUARSCOPE_RE_TRIAGE_TIMEOUT_MS) || 20000);
   const abs = path.resolve(String(filePath || ''));
   let st;
   try { st = fs.statSync(abs); } catch (e) { return { ok: false, error: 'file not found: ' + abs }; }
@@ -576,7 +589,7 @@ function triage(filePath) {
       for (const name of (dll.functions || [])) peNames.add(String(name).toLowerCase());
     }
   }
-  const indicators = analyzeStrings(strings, { sampleName: path.basename(abs), exclude: peNames });
+  const indicators = analyzeStrings(strings, { sampleName: path.basename(abs), exclude: peNames, deadline });
   const publicArchive = archive ? formats.publicArchive(archive) : null;
   const technical = {
     pe, elf, macho, script, archive: publicArchive, office, ole, dotnet, dex,

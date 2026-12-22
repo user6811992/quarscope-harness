@@ -507,7 +507,7 @@ async function runAgent(opts) {
         const blocked = 'BLOCKED (ring): ' + name + ' requires ring ' + rings.describe(toolRing);
         return { name, args, ringBlocked: blocked };
       }
-      if (cleanRoom && registry.isCleanRoomBlocked(name)) {
+      if (cleanRoom && (registry.isCleanRoomBlocked(name) || ((name === 'propose_patch' && args.dryRun === false) || name === 'get_repo_map' || name === 'delegate_to_agent' || name === 'handoff_to_agent'))) {
         const blocked = 'BLOCKED (clean room): ' + name;
         return { name, args, blocked };
       }
@@ -525,7 +525,8 @@ async function runAgent(opts) {
       // must not silently bypass an explicit policy. Destructive tools (and
       // non-dry-run patching) follow the effective auto-approval rules.
       const policyAsks = !!(mcpPolicyCheck && mcpPolicyCheck.requiresApproval) || mcpHostReview || charterApproval;
-      const approvalRequired = policyAsks || ((DESTRUCTIVE.has(name) || patchWrite) && !effectiveAuto(name));
+      // A non-dry-run patch write always needs approval, even in auto modes.
+      const approvalRequired = policyAsks || patchWrite || (DESTRUCTIVE.has(name) && !effectiveAuto(name));
       if (approvalRequired) {
         // PermissionRequest hook
         const pr = await hooks.run('PermissionRequest', { toolName: name, toolInput: args, riskLevel: 'high' });
@@ -572,7 +573,16 @@ async function runAgent(opts) {
         } else if (name.startsWith('craft_') && !mcpLookup.has(name)) {
           result = require('../craft').invoke(name, args);
         } else if (name === 'propose_patch') {
-          result = require('../patch').proposePatch(Object.assign({ projectRoot }, args || {}));
+          if (rollback && args && args.dryRun === false) {
+            try {
+              const rbId = require('../rollback').snapshotFile(path.join(projectRoot, 'package.json'), projectRoot);
+              toolLog.push({ name: '__rollback__', args: { path: 'package.json' }, resultPreview: rbId, ok: true });
+            } catch (e) {
+              result = { ok: false, output: 'rollback snapshot failed: ' + (e.message || e) };
+            }
+          }
+          if (!result) result = require('../patch').proposePatch(Object.assign({ projectRoot }, args || {}));
+          require('../tool_cache').clear();
         } else if (name === 'task') {
           result = asyncTools.handleTask(bgPool, args);
         } else if (name.startsWith('browser_')) {
@@ -590,8 +600,8 @@ async function runAgent(opts) {
             subagentCount += 1;
             const profilesMod = require('../agents/profiles');
             const subProfile = profilesMod.getProfile(args.agent || 'default');
-            const subMsgs = msgs.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && m.tool_calls)).concat([{ role: 'user', content: args.instruction || '' }]);
-            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
+              const subMsgs = msgs.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && m.tool_calls)).concat([{ role: 'user', content: args.instruction || '' }]);
+            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: cleanRoom || subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
         } else if (Array.isArray(backgroundTools) && backgroundTools.includes(name)) {
@@ -622,7 +632,7 @@ async function runAgent(opts) {
               messages: [{ role: 'system', content: subProfile.systemPrompt }, { role: 'user', content: args.task || '' }],
               projectRoot,
               includeCoding: subProfile.includeCoding !== false,
-              cleanRoom: subProfile.cleanRoom,
+              cleanRoom: cleanRoom || subProfile.cleanRoom,
               allowedTools: allowedTools || subProfile.allowedTools,
               deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []),
               sandbox: subProfile.sandbox,
@@ -664,10 +674,9 @@ async function runAgent(opts) {
           const prefix = name.slice(0, name.indexOf('_') + 1);
           result = require('../integrations/retools').runTool(prefix, name, args);
         } else {
-          if (rollback && (name === 'write_file' || name === 'delete_file' || (name === 'propose_patch' && args.dryRun === false))) {
+          if (rollback && (name === 'write_file' || name === 'delete_file')) {
             try {
-              const snapPath = name === 'propose_patch' ? path.join(projectRoot, 'package.json') : args.path;
-              const rbId = require('../rollback').snapshotFile(snapPath, projectRoot);
+              const rbId = require('../rollback').snapshotFile(args.path, projectRoot);
               toolLog.push({ name: '__rollback__', args: { path: args.path }, resultPreview: rbId, ok: true });
             } catch (e) {
               return { name, args, result: { ok: false, output: 'rollback snapshot failed: ' + (e.message || e) }, toolCallId: tc.id };
@@ -716,7 +725,11 @@ async function runAgent(opts) {
       return { name, args, result, toolCallId: tc.id };
     };
     let results;
-    if (toolCalls.some((tc) => DESTRUCTIVE.has((tc.function || tc).name))) {
+    const mightAsk = toolCalls.some((tc) => {
+      const n = (tc.function || tc).name;
+      return DESTRUCTIVE.has(n) || mcpLookup.has(n) || n === 'propose_patch' || !!charterObj;
+    });
+    if (mightAsk) {
       results = [];
       for (const tc of toolCalls) results.push(await execOne(tc));
     } else {
