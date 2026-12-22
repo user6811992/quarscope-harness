@@ -91,7 +91,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
         st = fs.statSync(p);
         if (!st.isFile()) return { ok: false, output: 'cannot read file: not a file' };
         if (st.size > 2 * 1024 * 1024) return { ok: false, output: 'file too large (>2MB)' };
-        buf = security.readFileVerified(p);
+        buf = security.readFileInside(p, [projectRoot].concat((opts && opts.allowedRoots) || []));
       } catch (e) { return { ok: false, output: 'cannot read file: ' + (e.message || e) }; }
       if (buf.includes(0)) return { ok: false, output: 'binary file (' + st.size + ' bytes)' };
       const content = buf.toString('utf8');
@@ -101,7 +101,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
     case 'write_file': {
       const p = targetPath(projectRoot, a.path, pathOpts(opts, { rejectFinalSymlink: true }));
       fs.mkdirSync(path.dirname(p), { recursive: true });
-      security.writeFileVerified(p, a.content == null ? '' : String(a.content));
+      security.writeFileInside(p, [projectRoot].concat((opts && opts.allowedRoots) || []), a.content == null ? '' : String(a.content));
       return { ok: true, output: 'written ' + a.path };
     }
     case 'delete_file': {

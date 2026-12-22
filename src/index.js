@@ -1539,7 +1539,7 @@ async function main() {
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           try {
             require('fs').mkdirSync(require('path').dirname(resolved), { recursive: true });
-            require('./core/security').writeFileVerified(resolved, String(parsed.content == null ? '' : parsed.content));
+            require('./core/security').writeFileInside(resolved, allowedRoots(), String(parsed.content == null ? '' : parsed.content));
             sendJson(res, 200, { ok: true, path: resolved, bytes: Buffer.byteLength(String(parsed.content || '')) });
           } catch (e) { sendJson(res, 500, { error: String(e.message || e) }); }
           return;
@@ -1793,11 +1793,15 @@ async function main() {
         try {
           const fs = require('fs');
           const MAX_FILE = parseInt(process.env.QUARSCOPE_MAX_FILE_BYTES || '2097152', 10); // 2 MiB
-          const st = fs.statSync(filePath);
-          if (!st.isFile()) { sendJson(res, 400, { error: 'not a file' }); return; }
-          if (st.size > MAX_FILE) { sendJson(res, 413, { error: 'file too large', size: st.size, limit: MAX_FILE }); return; }
-          const content = require('./core/security').readFileVerified(filePath, 'utf8');
-          sendJson(res, 200, { content, path: filePath, size: st.size });
+          const security = require('./core/security');
+          const opened = security.openVerifiedInside(filePath, allowedRoots(), 'r');
+          try {
+            const st = opened.stat;
+            if (!st.isFile()) { sendJson(res, 400, { error: 'not a file' }); return; }
+            if (st.size > MAX_FILE) { sendJson(res, 413, { error: 'file too large', size: st.size, limit: MAX_FILE }); return; }
+            const content = fs.readFileSync(opened.fd, 'utf8');
+            sendJson(res, 200, { content, path: opened.real, size: st.size });
+          } finally { fs.closeSync(opened.fd); }
         } catch (e) {
           const code = e && e.code;
           if (code === 'ENOENT' || code === 'ENOTDIR') { sendJson(res, 404, { error: 'file not found' }); return; }

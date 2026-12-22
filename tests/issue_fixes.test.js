@@ -148,3 +148,37 @@ test('#54: verified file helpers reject a swapped identity', () => {
     finally { fs.statSync = orig; }
   } finally { try { fs.rmSync(p); } catch (e) {} }
 });
+
+test('#54: handle-verified open rejects a swap between validation and open', () => {
+  const sec = require('../src/core/security');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-race-'));
+  const inside = path.join(root, 'inside.txt');
+  const outside = path.join(os.tmpdir(), 'qs-outside-' + Date.now() + '.txt');
+  fs.writeFileSync(inside, 'inside');
+  fs.writeFileSync(outside, 'outside');
+  try {
+    assert.equal(sec.readFileInside(inside, [root], 'utf8'), 'inside');
+    const origOpen = fs.openSync;
+    fs.openSync = (t, ...rest) => origOpen(String(t).toLowerCase() === inside.toLowerCase() ? outside : t, ...rest);
+    try { assert.throws(() => sec.readFileInside(inside, [root], 'utf8'), /changed|outside|opened/i); }
+    finally { fs.openSync = origOpen; }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    try { fs.rmSync(outside); } catch (e) {}
+  }
+});
+
+test('#54: handle-verified open rejects a symlink that escapes the roots', () => {
+  const sec = require('../src/core/security');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-race2-'));
+  const outside = path.join(os.tmpdir(), 'qs-outside2-' + Date.now() + '.txt');
+  const link = path.join(root, 'link.txt');
+  fs.writeFileSync(outside, 'outside');
+  try {
+    try { fs.symlinkSync(outside, link, 'file'); } catch (e) { return; } // needs privileges on Windows
+    assert.throws(() => sec.readFileInside(link, [root], 'utf8'), /outside|changed/i);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    try { fs.rmSync(outside); } catch (e) {}
+  }
+});

@@ -249,7 +249,12 @@ function addArtifact(id, filePath, opts) {
   if (!st.isFile()) return { ok: false, error: 'not a file: ' + abs };
   if (st.size > MAX_ARTIFACT_BYTES) return { ok: false, error: 'file too large for this build (max 256 MB): ' + abs };
   const temp = path.join(os.tmpdir(), 'quarscope-re-add-' + crypto.randomBytes(8).toString('hex') + '.tmp');
-  try { fs.copyFileSync(abs, temp); } catch (e) { try { fs.rmSync(temp, { force: true }); } catch (e2) {} return { ok: false, error: 'read failed: ' + String((e && e.message) || e) }; }
+  try { require('./core/security').copyFileInside(abs, opts.allowedRoots || [], temp); }
+  catch (e) {
+    try { fs.rmSync(temp, { force: true }); } catch (e2) {}
+    if (e.code === 'OUTSIDE_ROOTS') return { ok: false, code: 'outside_roots', error: 'path is outside the allowed roots' };
+    return { ok: false, error: 'read failed: ' + String((e && e.message) || e) };
+  }
   return storeTempFile(id, temp, { name: opts.name || path.basename(abs) });
 }
 
