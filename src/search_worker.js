@@ -5,7 +5,7 @@ const { parentPort, workerData } = require('worker_threads');
 const fs = require('fs');
 const path = require('path');
 
-const { root, pattern, flags, limit, projectRoot } = workerData || {};
+const { root, pattern, flags, limit, projectRoot, excludeDir } = workerData || {};
 
 try {
   const re = new RegExp(pattern, flags);
@@ -19,6 +19,8 @@ try {
       if (results.length >= limit) return;
       if (e.isSymbolicLink()) continue;
       const full = path.join(dir, e.name);
+      // Harness state (secrets, sessions) is never searchable.
+      if (excludeDir && path.resolve(full).toLowerCase().startsWith(path.resolve(excludeDir).toLowerCase())) continue;
       if (e.isDirectory()) { walk(full); continue; }
       let st;
       try { st = fs.statSync(full); } catch (e) { continue; }

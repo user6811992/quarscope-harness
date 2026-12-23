@@ -8,7 +8,7 @@ const PATTERNS = [
   { re: /\b(exec|system|popen)\s*\(/i, severity: 'high', label: 'shell execution' },
   { re: /shell\s*=\s*True/i, severity: 'medium', label: 'shell=True' },
   { re: /(api[_-]?key|secret|password)\s*[:=]\s*["'][^"']{8,}["']/i, severity: 'high', label: 'hardcoded secret' },
-  { re: /SELECT\s+.*\+\s*\w+/i, severity: 'medium', label: 'SQL string concatenation' },
+  { re: /SELECT\s+[^\n]{0,200}\+\s*\w+/i, severity: 'medium', label: 'SQL string concatenation' },
   { re: /md5\s*\(|sha1\s*\(/i, severity: 'low', label: 'weak hash' },
   { re: /verify\s*=\s*false|rejectUnauthorized\s*:\s*false/i, severity: 'medium', label: 'TLS verification disabled' },
 ];
@@ -23,6 +23,7 @@ function scan(root, opts) {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
     for (const e of entries) {
+      if (e.isSymbolicLink()) continue;
       if (['node_modules', '.git', 'data', 'dist'].includes(e.name)) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);

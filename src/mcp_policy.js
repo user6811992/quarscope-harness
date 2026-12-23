@@ -42,11 +42,26 @@ function normalizePolicy(raw) {
   return base;
 }
 
+function invalidPolicy(error) {
+  return Object.assign(emptyPolicy(), { defaultAction: 'deny', invalid: true, error: String(error || 'MCP policy file is invalid') });
+}
+
 function loadPolicy(opts) {
+  const file = policyFile(opts);
+  let text;
   try {
-    const raw = JSON.parse(fs.readFileSync(policyFile(opts), 'utf8'));
-    return normalizePolicy(raw);
-  } catch (e) { return emptyPolicy(); }
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    // No policy file configured is the normal allow-all default; anything else
+    // (permissions, unreadable path) must not silently widen access.
+    if (e && e.code === 'ENOENT') return emptyPolicy();
+    return invalidPolicy('could not read MCP policy ' + file + ': ' + String((e && e.message) || e));
+  }
+  try {
+    return normalizePolicy(JSON.parse(text));
+  } catch (e) {
+    return invalidPolicy('could not parse MCP policy ' + file + ': ' + String((e && e.message) || e));
+  }
 }
 
 function savePolicy(raw, opts) {
@@ -60,6 +75,9 @@ function savePolicy(raw, opts) {
 }
 
 function evaluate(policy, ctx) {
+  if (policy && policy.invalid === true) {
+    return { allowed: false, action: 'deny', requiresApproval: false, rule: 'policy-invalid', reason: String(policy.error || 'MCP policy file is invalid') };
+  }
   const p = normalizePolicy(policy || emptyPolicy());
   ctx = ctx || {};
   const server = String(ctx.server || '');

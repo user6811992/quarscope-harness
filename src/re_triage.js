@@ -359,36 +359,43 @@ function parseMachO(buf) {
   }
 }
 
-function extractStrings(buf) {
+function extractStrings(buf, opts) {
+  opts = opts || {};
+  const deadline = opts.deadline || 0;
+  const over = () => Boolean(deadline) && Date.now() > deadline;
   const end = Math.min(buf.length, MAX_STRING_SCAN);
   const ascii = [];
   const utf16 = [];
   const seen = new Set();
   let cur = '';
   for (let i = 0; i < end; i++) {
+    if ((i & 0xffff) === 0 && over()) break;
     const b = buf[i];
     if (b >= 0x20 && b <= 0x7e) {
       if (cur.length < MAX_STRING_LEN) cur += String.fromCharCode(b);
     } else {
-      if (cur.length >= 5 && !seen.has(cur)) { seen.add(cur); if (ascii.length < MAX_STRINGS) ascii.push(cur); }
+      // Only retain strings while the cap allows: an unbounded seen set
+      // defeats the caps and can exhaust memory.
+      if (cur.length >= 5 && ascii.length < MAX_STRINGS && !seen.has(cur)) { seen.add(cur); ascii.push(cur); }
       cur = '';
     }
   }
-  if (cur.length >= 5 && !seen.has(cur) && ascii.length < MAX_STRINGS) ascii.push(cur);
+  if (cur.length >= 5 && ascii.length < MAX_STRINGS && !seen.has(cur)) { seen.add(cur); ascii.push(cur); }
 
   let u = '';
   for (let i = 0; i + 1 < end;) {
+    if ((i & 0xffff) === 0 && over()) break;
     const lo = buf[i], hi = buf[i + 1];
     if (hi === 0 && lo >= 0x20 && lo <= 0x7e) {
       if (u.length < MAX_STRING_LEN) u += String.fromCharCode(lo);
       i += 2;
     } else {
-      if (u.length >= 5 && !seen.has(u)) { seen.add(u); if (utf16.length < MAX_STRINGS) utf16.push(u); }
+      if (u.length >= 5 && utf16.length < MAX_STRINGS && !seen.has(u)) { seen.add(u); utf16.push(u); }
       u = '';
       i++;
     }
   }
-  if (u.length >= 5 && !seen.has(u) && utf16.length < MAX_STRINGS) utf16.push(u);
+  if (u.length >= 5 && utf16.length < MAX_STRINGS && !seen.has(u)) utf16.push(u);
   return { ascii, utf16, scannedBytes: end, capped: buf.length > end };
 }
 
@@ -575,9 +582,9 @@ function triage(filePath, opts) {
     script = formats.parseScript(buf, formatName);
   }
 
-  const rawStrings = extractStrings(buf);
+  const rawStrings = extractStrings(buf, { deadline });
   if (extraText) {
-    const extra = extractStrings(Buffer.from(extraText, 'utf8'));
+    const extra = extractStrings(Buffer.from(extraText, 'utf8'), { deadline });
     rawStrings.ascii = rawStrings.ascii.concat(extra.ascii).slice(0, MAX_STRINGS);
     rawStrings.utf16 = rawStrings.utf16.concat(extra.utf16).slice(0, MAX_STRINGS);
   }
@@ -910,6 +917,25 @@ function writeEvidence(result, markdown, opts) {
   return { json: jsonPath, markdown: mdPath, reportSha256 };
 }
 
+let activeTriage = 0;
+const triageQueue = [];
+const MAX_CONCURRENT_TRIAGE = Math.max(1, Math.min(parseInt(process.env.QUARSCOPE_RE_TRIAGE_CONCURRENCY || '2', 10) || 2, 8));
+function runTriageSlot(task) {
+  // Bounded concurrency: each worker can hold a large sample and heap.
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeTriage++;
+      task().then(resolve, reject).finally(() => {
+        activeTriage--;
+        const next = triageQueue.shift();
+        if (next) next();
+      });
+    };
+    if (activeTriage < MAX_CONCURRENT_TRIAGE) start();
+    else triageQueue.push(start);
+  });
+}
+
 async function triageInWorker(filePath, opts) {
   opts = opts || {};
   if (process.env.QUARSCOPE_RE_TRIAGE_WORKER === 'false') return triage(filePath, opts);
@@ -917,7 +943,7 @@ async function triageInWorker(filePath, opts) {
   const path = require('path');
   const timeoutMs = Math.max(1000, Math.min(Number(opts.timeoutMs) || Number(process.env.QUARSCOPE_RE_TRIAGE_TIMEOUT_MS) || 20000, 300000));
   const maxMb = Math.max(64, Math.min(Number(opts.memoryMb) || 512, 4096));
-  return new Promise((resolve) => {
+  return runTriageSlot(() => new Promise((resolve) => {
     let settled = false;
     const w = new Worker(path.join(__dirname, 'triage_worker.js'), {
       workerData: { filePath },
@@ -934,7 +960,7 @@ async function triageInWorker(filePath, opts) {
     w.on('message', done);
     w.on('error', (e) => done({ ok: false, error: String((e && e.message) || e) }));
     w.on('exit', (code) => { if (!settled && code !== 0) done({ ok: false, error: 'triage worker exited with ' + code }); });
-  });
+  }));
 }
 
 function tools() {

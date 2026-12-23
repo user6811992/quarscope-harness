@@ -51,6 +51,20 @@ function addIndicator(entry) {
   list.push({ id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
   return { ok: saveIndicators(list), id };
 }
+// Bulk variant: one load and one write for a whole feed.
+function addIndicators(entries) {
+  const list = loadIndicators();
+  const byId = new Map(list.map((x) => [x.id, x]));
+  let added = 0;
+  for (const entry of entries || []) {
+    const id = entry.id || ('ioc-' + (entry.kind || 'x') + '-' + String(entry.value || '').slice(0, 40));
+    if (byId.has(id)) continue;
+    byId.set(id, { id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
+    added += 1;
+  }
+  const ok = added ? saveIndicators([...byId.values()]) : true;
+  return { ok, added, total: byId.size };
+}
 function matchIndicators(text) {
   const hay = String(text || '').toLowerCase();
   const hits = [];
@@ -60,4 +74,4 @@ function matchIndicators(text) {
   return hits;
 }
 
-module.exports = { CLASSES, list, match, addIndicator, loadIndicators, matchIndicators, storePath };
+module.exports = { CLASSES, list, match, addIndicator, addIndicators, loadIndicators, matchIndicators, storePath };

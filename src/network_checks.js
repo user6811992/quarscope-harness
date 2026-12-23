@@ -12,7 +12,14 @@ function compare(actual, rule) {
     case 'lt': return Number(actual) < Number(expected);
     case 'lte': return Number(actual) <= Number(expected);
     case 'contains': return String(actual).includes(String(expected));
-    case 'regex': return new RegExp(expected).test(String(actual));
+    case 'regex': {
+      try {
+        const src = String(expected || '');
+        // Caller-supplied pattern: reject nested quantifiers and bound the input.
+        if (/\([^()]*[*+][^()]*\)\s*[*+]/.test(src)) return false;
+        return new RegExp(src).test(String(actual).slice(0, 100000));
+      } catch (e) { return false; }
+    }
     default: return false;
   }
 }
@@ -42,7 +49,7 @@ async function followPublic(url, opts) {
 
 async function probe(checks, opts) {
   // Optional live HTTP checks; network-dependent and disabled offline.
-  if (process.env.QUARSCOPE_OFFLINE === 'true') return { ok: false, error: 'network checks disabled in offline mode' };
+  if (require('./core/config').isOffline()) return { ok: false, error: 'network checks disabled in offline mode' };
   const out = [];
   for (const c of checks || []) {
     if (!c.url) { out.push({ name: c.name, skipped: true, reason: 'no url' }); continue; }

@@ -3,7 +3,9 @@
 // User-installed binaries only: no bundled tools, no network calls, explicit
 // confirmation required, fixed argument templates (no shell), output/time caps.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const security = require('./core/security');
 const { spawnSync } = require('child_process');
 
 const ADAPTERS = {
@@ -45,10 +47,14 @@ const ADAPTERS = {
 
 function adapterInfo(name) { return ADAPTERS[name] || null; }
 
+// Analyzer binaries are user-installed and possibly untrusted, so drop every
+// variable that commonly carries a credential (not just *TOKEN/*API_KEY).
+const SECRET_ENV_RE = /(TOKEN|SECRET|PASSWORD|PASSWD|PASS$|API_?KEY|_KEY($|_)|CREDENTIAL|PRIVATE|AUTH|SESSION|COOKIE|VAULT|NETRC|KUBECONFIG)/i;
+
 function safeEnv() {
   const out = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (/TOKEN|SECRET|PASSWORD|API_KEY|PASS$/i.test(k)) continue;
+    if (SECRET_ENV_RE.test(k)) continue;
     out[k] = v;
   }
   out.NO_COLOR = '1';
@@ -64,12 +70,23 @@ function resolveBinary(adapter, opts, deps) {
   }
   const which = process.platform === 'win32' ? 'where' : 'which';
   const spawn = (deps && deps.spawnSync) || spawnSync;
+  // `where` searches the working directory before PATH on Windows, so run it
+  // from the temp dir and reject any hit inside the (untrusted) project cwd.
+  const projectRoot = path.resolve(process.cwd());
+  const searchDir = os.tmpdir();
   for (const c of adapter.candidates) {
     try {
-      const r = spawn(which, [c], { encoding: 'utf8', timeout: 3000, windowsHide: true, shell: false });
+      const r = spawn(which, [c], { encoding: 'utf8', timeout: 3000, windowsHide: true, shell: false, cwd: searchDir });
       if (!r || r.status !== 0) continue;
-      const line = String(r.stdout || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0];
-      if (line && fs.existsSync(line)) return line;
+      const lines = String(r.stdout || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      for (const line of lines) {
+        let st;
+        try { st = fs.statSync(line); } catch (e) { continue; }
+        if (!st.isFile()) continue;
+        const real = security.realpathLoose(line);
+        if (security.isInside(projectRoot, real)) continue;
+        return real;
+      }
     } catch (e) {}
   }
   return null;

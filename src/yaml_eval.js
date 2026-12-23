@@ -29,7 +29,7 @@ async function run(spec, opts) {
   opts = opts || {};
   const results = [];
   for (const c of spec.cases || []) {
-    const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: [{ role: 'user', content: c.prompt || '' }], projectRoot: projectRootPath(), autoApprove: true, onEvent: () => {} });
+    const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: [{ role: 'user', content: c.prompt || '' }], projectRoot: projectRootPath(), autoApprove: opts.autoApprove === true, onEvent: () => {} });
     const out = (r.final && r.final.final) || '';
     results.push({ prompt: c.prompt, pass: !c.expected || out.toLowerCase().includes(String(c.expected).toLowerCase()), output: out.slice(0, 200) });
   }

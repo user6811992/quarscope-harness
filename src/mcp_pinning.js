@@ -19,17 +19,30 @@ function verify(name, config) {
 }
 function list() { try { return db.get().prepare('SELECT * FROM mcp_pins').all(); } catch (e) { return []; } }
 
+// A hostile server can return a tool schema nested thousands of levels deep:
+// JSON.parse accepts it but unbounded recursion (here or in JSON.stringify)
+// overflows the stack. Real schemas are < 20 levels, so refuse anything past
+// these limits and let the caller fail closed.
+const MAX_DEPTH = 256;
+const MAX_NODES = 1000000;
+
 function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') {
-    const out = {};
-    for (const k of Object.keys(value).sort()) {
-      if (value[k] === undefined || typeof value[k] === 'function') continue;
-      out[k] = canonical(value[k]);
+  let nodes = 0;
+  function walk(v, depth) {
+    if (depth > MAX_DEPTH) throw new Error('value is nested too deeply to hash safely (max ' + MAX_DEPTH + ' levels)');
+    if (++nodes > MAX_NODES) throw new Error('value has too many nodes to hash safely (max ' + MAX_NODES + ')');
+    if (Array.isArray(v)) return v.map((x) => walk(x, depth + 1));
+    if (v && typeof v === 'object') {
+      const out = {};
+      for (const k of Object.keys(v).sort()) {
+        if (v[k] === undefined || typeof v[k] === 'function') continue;
+        out[k] = walk(v[k], depth + 1);
+      }
+      return out;
     }
-    return out;
+    return v;
   }
-  return value;
+  return walk(value, 0);
 }
 function stableStringify(value) { return JSON.stringify(canonical(value)); }
 

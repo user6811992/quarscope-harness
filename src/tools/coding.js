@@ -9,7 +9,12 @@ const isDangerousCmd = security.isDangerousCmd;
 
 function targetPath(projectRoot, p, opts) {
   if (typeof p !== 'string' || !p.trim()) throw new Error('path is required');
-  return security.safePath(projectRoot, p, Object.assign({ allowRoot: false }, opts || {}));
+  const resolved = security.safePath(projectRoot, p, Object.assign({ allowRoot: false }, opts || {}));
+  // Harness state (sessions, endpoints, vault, rollback snapshots) is not a
+  // model-visible file, even when it lives under the project root.
+  const dataDir = require('../core/config').DATA_DIR;
+  if (security.isInside(security.realpathLoose(dataDir), security.realpathLoose(resolved))) throw new Error('path is inside the harness data directory');
+  return resolved;
 }
 
 // Classic catastrophic-backtracking shape: a quantified group whose body is
@@ -70,7 +75,7 @@ async function auditBlock(projectRoot, opts) {
 
 async function execCodingTool(name, args, projectRoot, opts) {
   opts = opts || {};
-  const offline = (opts.offline !== undefined) ? opts.offline : (process.env.QUARSCOPE_OFFLINE === 'true');
+  const offline = (opts.offline !== undefined) ? opts.offline : require('../core/config').isOffline();
   const sandbox = !!opts.sandbox;
   const sandboxMode = sandboxExec.resolveMode({ sandbox });
   const a = args || {};
@@ -100,7 +105,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
     }
     case 'write_file': {
       const p = targetPath(projectRoot, a.path, pathOpts(opts, { rejectFinalSymlink: true }));
-      fs.mkdirSync(path.dirname(p), { recursive: true });
+      security.mkdirInside(path.dirname(p), [projectRoot].concat((opts && opts.allowedRoots) || []));
       security.writeFileInside(p, [projectRoot].concat((opts && opts.allowedRoots) || []), a.content == null ? '' : String(a.content));
       return { ok: true, output: 'written ' + a.path };
     }
@@ -127,7 +132,7 @@ async function execCodingTool(name, args, projectRoot, opts) {
         const { Worker } = require('worker_threads');
         let settled = false;
         const w = new Worker(path.join(__dirname, '..', 'search_worker.js'), {
-          workerData: { root, pattern: a.pattern || '', flags: a.flags || 'i', limit, projectRoot },
+          workerData: { root, pattern: a.pattern || '', flags: a.flags || 'i', limit, projectRoot, excludeDir: require('../core/config').DATA_DIR },
         });
         const done = (v) => {
           if (settled) return;

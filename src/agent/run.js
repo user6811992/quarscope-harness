@@ -536,7 +536,7 @@ async function runAgent(opts) {
         else {
           approved = true;
           if (typeof approvalHandler === 'function') {
-            try { approved = await approvalHandler(name, args); } catch (e) { approved = false; }
+            try { approved = await approvalHandler(name, args, { alwaysAsk: policyAsks || patchWrite }); } catch (e) { approved = false; }
           } else {
             approved = false;
           }
@@ -601,7 +601,7 @@ async function runAgent(opts) {
             const profilesMod = require('../agents/profiles');
             const subProfile = profilesMod.getProfile(args.agent || 'default');
               const subMsgs = msgs.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && m.tool_calls)).concat([{ role: 'user', content: args.instruction || '' }]);
-            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: cleanRoom || subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
+            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: cleanRoom || subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive, approvalMode, approvalHandler, endpoint, depth: depth + 1, charter: charterObj || undefined, offline, rollback });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
         } else if (Array.isArray(backgroundTools) && backgroundTools.includes(name)) {
@@ -637,11 +637,16 @@ async function runAgent(opts) {
               deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []),
               sandbox: subProfile.sandbox,
               autoApprove,
+              allowDestructive,
+              approvalMode,
               approvalHandler,
               endpoint,
               sessionId: sessionId + ':sub',
               maxTokens: args.maxTokens || 0,
               depth: depth + 1,
+              charter: charterObj || undefined,
+              offline,
+              rollback,
             });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }

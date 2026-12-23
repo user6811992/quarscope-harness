@@ -58,11 +58,31 @@ function substitute(s, vars) {
   return String(s || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
 }
 
+// A model/template-supplied regex must not be able to freeze the process.
+const riskyRe = (src) => /\([^()]*[*+][^()]*\)\s*[*+]/.test(String(src));
+
+async function requestTemplate(target, req, opts) {
+  // Manual redirects so every hop is validated and pinned.
+  let current = target;
+  for (let hop = 0; hop < 5; hop++) {
+    const r = await require('./ssrf_guard').requestPublic(current, {
+      method: req.method || 'GET',
+      body: req.method === 'GET' ? undefined : (req.body || undefined),
+      headers: req.headers,
+      timeoutMs: opts.timeoutMs || 10000,
+      maxBytes: opts.maxBytes || 1024 * 1024,
+    });
+    if (r.status >= 300 && r.status < 400 && r.headers.location) { current = new URL(r.headers.location, current).toString(); continue; }
+    return r;
+  }
+  throw new Error('too many redirects');
+}
+
 function matchOne(matcher, res, body) {
   const target = matcher.part === 'header' ? JSON.stringify(res.headers || {}) : body;
   let hit = false;
   if (matcher.type === 'status') hit = matcher.status.map(Number).includes(Number(res.status));
-  else if (matcher.type === 'regex') hit = matcher.regex.some((r) => { try { return new RegExp(r).test(target); } catch (e) { return false; } });
+  else if (matcher.type === 'regex') hit = matcher.regex.some((r) => { try { if (riskyRe(r)) return false; return new RegExp(r).test(target); } catch (e) { return false; } });
   else hit = matcher.words.some((w) => target.includes(substitute(w, {})));
   return matcher.negative ? !hit : hit;
 }
@@ -75,26 +95,20 @@ async function runTemplate(tpl, baseUrl, opts) {
       const target = substitute(rawPath, { BaseURL: baseUrl, Hostname: (() => { try { return new URL(baseUrl).hostname; } catch (e) { return baseUrl; } })() });
       let res;
       try {
-        res = await fetch(target, {
-          method: req.method,
-          headers: req.headers,
-          body: req.method === 'GET' ? undefined : (req.body || undefined),
-          signal: AbortSignal.timeout(opts.timeoutMs || 10000),
-          redirect: 'follow',
-        });
+        res = await requestTemplate(target, req, opts);
       } catch (e) {
         results.push({ templateId: tpl.id, target, error: String((e && e.message) || e), matched: false });
         continue;
       }
-      let body = '';
-      try { body = await res.text(); } catch (e) { body = ''; }
-      const matcherHits = req.matchers.map((m) => matchOne(m, { status: res.status, headers: Object.fromEntries(res.headers.entries()) }, body));
+      const body = String(res.text || '');
+      const matcherHits = req.matchers.map((m) => matchOne(m, { status: res.status, headers: res.headers }, body));
       const matched = req.matchersCondition === 'and'
         ? matcherHits.length > 0 && matcherHits.every(Boolean)
         : matcherHits.some(Boolean);
       const extracted = [];
       for (const ex of req.extractors) {
         for (const r of ex.regex) {
+          if (riskyRe(r)) continue;
           try {
             const re = new RegExp(r, 'g');
             let m;

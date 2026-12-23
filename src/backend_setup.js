@@ -257,7 +257,7 @@ async function ensure(type, opts) {
   const s = spec(type);
   if (!s.ok) return s;
   if (opts.confirmed !== true) return { ok: false, error: 'explicit confirmation required (confirmed: true)' };
-  const offline = process.env.QUARSCOPE_OFFLINE === 'true';
+  const offline = require('./core/config').isOffline();
   const url = backendUrl(s.type, opts.url);
   let output = '';
   let installed = hasBinary(s.binary);

@@ -65,7 +65,10 @@ function expandCronField(field, min, max, names) {
         else { start = v; end = v; }
       }
     }
-    if (start > end) { /* wrap? */ }
+    if (start > end) throw new Error('invalid cron range: ' + part);
+    // Clamp so a crafted field cannot make the loop unbounded.
+    start = Math.max(min, Math.min(max, start));
+    end = Math.max(min, Math.min(max, end));
     for (let v = start; v <= end; v += step) {
       if (v >= min && v <= max) out.add(v);
     }
@@ -102,21 +105,19 @@ function nextRun(schedule, now) {
     t.setMilliseconds(0);
     t.setMinutes(t.getMinutes() + 1);
     while (t.getTime() <= limit.getTime()) {
-      const min = t.getMinutes();
-      const hr = t.getHours();
-      const dom = t.getDate();
       const mon = t.getMonth() + 1;
+      if (!monthSet.has(mon)) { t.setMonth(t.getMonth() + 1, 1); t.setHours(0, 0, 0, 0); continue; }
+      const dom = t.getDate();
       const dow = t.getDay(); // 0 Sun
-      // Simpler re-check:
       let dayOk;
       if (domRestricted && dowRestricted) dayOk = domSet.has(dom) || dowSet.has(dow) || dowSet.has(dow === 0 ? 7 : dow);
       else if (domRestricted) dayOk = domSet.has(dom);
       else if (dowRestricted) dayOk = dowSet.has(dow) || dowSet.has(dow === 0 ? 7 : dow);
       else dayOk = true;
-      if (minuteSet.has(min) && hourSet.has(hr) && monthSet.has(mon) && dayOk) {
-        return t.getTime();
-      }
-      t.setMinutes(t.getMinutes() + 1);
+      if (!dayOk) { t.setDate(t.getDate() + 1); t.setHours(0, 0, 0, 0); continue; }
+      if (!hourSet.has(t.getHours())) { t.setHours(t.getHours() + 1, 0, 0, 0); continue; }
+      if (!minuteSet.has(t.getMinutes())) { t.setMinutes(t.getMinutes() + 1, 0, 0); continue; }
+      return t.getTime();
     }
     return nowDate.getTime() + 60000;
   }

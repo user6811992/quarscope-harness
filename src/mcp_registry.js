@@ -110,7 +110,7 @@ function installVerified(entry, opts) {
   if (spec.url && opts.allowRemote !== true) {
     return { ok: false, code: 'REMOTE_NOT_ALLOWED', error: 'remote MCP server requires allowRemote: true' };
   }
-  if (spec.url && process.env.QUARSCOPE_OFFLINE === '1') {
+  if (spec.url && require('./core/config').isOffline()) {
     return { ok: false, code: 'OFFLINE', error: 'remote MCP server is blocked when QUARSCOPE_OFFLINE=1' };
   }
   const sec = require('./mcp_security');

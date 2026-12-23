@@ -23,9 +23,20 @@ function emptyState() {
 function load() {
   try {
     const raw = JSON.parse(fs.readFileSync(usageFile(), 'utf8'));
-    if (raw && raw.schema === SCHEMA && raw.servers && typeof raw.servers === 'object') return raw;
+    if (raw && raw.schema === SCHEMA && raw.servers && typeof raw.servers === 'object' && !Array.isArray(raw.servers)) return raw;
   } catch (e) {}
   return emptyState();
+}
+
+function own(obj, key) {
+  return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+// Assign without invoking inherited setters: `obj['__proto__'] = x` on a plain
+// object mutates the prototype instead of storing a key.
+function setOwn(obj, key, value) {
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+  return value;
 }
 
 function save(state) {
@@ -57,14 +68,18 @@ function record(server, tool, opts) {
   const iso = Number.isNaN(at.getTime()) ? new Date().toISOString() : at.toISOString();
   const day = dayKey(at);
   const state = load();
-  if (!state.servers[name]) state.servers[name] = { calls: 0, errors: 0, lastUsedAt: null, days: {}, tools: {} };
+  if (!own(state.servers, name)) setOwn(state.servers, name, { calls: 0, errors: 0, lastUsedAt: null, days: {}, tools: {} });
   const s = state.servers[name];
+  if (!s || typeof s !== 'object') return summary(opts.now || at);
+  if (!s.days || typeof s.days !== 'object') s.days = {};
+  if (!s.tools || typeof s.tools !== 'object') s.tools = {};
   s.calls = (s.calls || 0) + 1;
   if (opts.ok === false) s.errors = (s.errors || 0) + 1;
   s.lastUsedAt = iso;
-  s.days = pruneDays(s.days || {}, 30);
+  s.days = pruneDays(s.days, 30);
+  if (!own(s.days, day)) setOwn(s.days, day, 0);
   s.days[day] = (s.days[day] || 0) + 1;
-  if (!s.tools[toolName]) s.tools[toolName] = { calls: 0, errors: 0, lastUsedAt: null };
+  if (!own(s.tools, toolName)) setOwn(s.tools, toolName, { calls: 0, errors: 0, lastUsedAt: null });
   const t = s.tools[toolName];
   t.calls = (t.calls || 0) + 1;
   if (opts.ok === false) t.errors = (t.errors || 0) + 1;
@@ -91,7 +106,7 @@ function checkBudget(server, budget, now) {
   if (!b) return { ok: true, budget: null };
   const name = safeKey(server, 'mcp');
   const state = load();
-  const s = state.servers[name] || { calls: 0, days: {} };
+  const s = (own(state.servers, name) && state.servers[name]) || { calls: 0, days: {} };
   const usedTotal = s.calls || 0;
   const usedToday = (s.days && s.days[dayKey(now)]) || 0;
   if (b.maxRequestsTotal != null && usedTotal >= b.maxRequestsTotal) {
@@ -109,18 +124,20 @@ function summary(opts) {
   const today = dayKey(opts.now);
   const servers = {};
   for (const [name, s] of Object.entries(state.servers || {})) {
+    if (!s || typeof s !== 'object') continue;
     const tools = {};
     for (const [t, info] of Object.entries((s && s.tools) || {})) {
-      tools[t] = { calls: info.calls || 0, errors: info.errors || 0, lastUsedAt: info.lastUsedAt || null };
+      if (!info || typeof info !== 'object') continue;
+      setOwn(tools, t, { calls: info.calls || 0, errors: info.errors || 0, lastUsedAt: info.lastUsedAt || null });
     }
-    servers[name] = {
+    setOwn(servers, name, {
       calls: s.calls || 0,
       errors: s.errors || 0,
       todayCalls: (s.days && s.days[today]) || 0,
       lastUsedAt: s.lastUsedAt || null,
       days: s.days || {},
       tools,
-    };
+    });
   }
   return { schema: SCHEMA, since: state.since || null, today, servers };
 }

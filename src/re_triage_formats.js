@@ -81,8 +81,11 @@ function detectAdditionalFormat(buf, filePath) {
 function decodeScriptText(buf) {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
-    const swapped = Buffer.allocUnsafe(buf.length - 2);
-    for (let i = 2; i + 1 < buf.length; i += 2) { swapped[i - 2] = buf[i + 1]; swapped[i - 1] = buf[i]; }
+    // Whole UTF-16 code units only, and fully initialized: allocUnsafe here
+    // left an uninitialized heap byte in the output for odd lengths.
+    const n = (buf.length - 2) & ~1;
+    const swapped = Buffer.alloc(n);
+    for (let j = 0; j < n; j += 2) { swapped[j] = buf[j + 3]; swapped[j + 1] = buf[j + 2]; }
     return swapped.toString('utf16le');
   }
   let text = buf.toString('utf8');

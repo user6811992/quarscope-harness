@@ -228,7 +228,7 @@ function yaraDrafts(report, manifest) {
     out.push('    author = "' + PRODUCT_NAME + ' (draft)"');
     out.push('    date = "' + String(report.generatedAt).slice(0, 10) + '"');
     out.push('    sha256 = "' + (a.hashes && a.hashes.sha256 || '') + '"');
-    out.push('    severity = "' + String(a.verdict || '').replace(/"/g, "'") + '"');
+    out.push('    severity = "' + String(a.verdict || '').replace(/\\/g, '\\\\').replace(/"/g, "'") + '"');
     out.push('    draft = "true"');
     if (strings.length) {
       out.push('  strings:');
@@ -255,7 +255,7 @@ function sigmaDrafts(report, manifest) {
     for (const ip of (ind.ips || [])) values.add(ip);
   }
   const header = [
-    'title: "DRAFT - QuarScope RE network indicators for case ' + String(report.caseName).replace(/"/g, "'") + '"',
+    'title: "DRAFT - QuarScope RE network indicators for case ' + String(report.caseName).replace(/\\/g, '\\\\').replace(/"/g, "'").replace(/\r?\n/g, ' ') + '"',
     'id: ' + crypto.randomUUID(),
     'status: experimental',
     'description: "Unverified draft generated from static triage indicators; map fields to your log source before deployment."',

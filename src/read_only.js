@@ -2,7 +2,7 @@
 // Formal read-only boundary: only observation tools may run.
 const READ_ONLY = new Set([
   'list_files', 'read_file', 'search_files', 'search_codebase', 'get_repo_map',
-  'recall_archived_context', 'get_state', 'browser_snapshot', 'browser_eval',
+  'recall_archived_context', 'get_state', 'browser_snapshot',
   'task', 'get_profile', 'list_memories', 'list_eval', 'list_sessions',
 ]);
 

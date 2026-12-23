@@ -2,15 +2,25 @@
 // Private knowledge retrieval (RAGFlow-style): index local docs, search, retrieve (no cloud).
 const fs = require('fs');
 const path = require('path');
+const security = require('./core/security');
 const { DATA_DIR } = require('./core/config');
 const { embed, cosine } = require('./semantic_tools');
 
 const DIR = () => path.join(DATA_DIR, 'private-kb');
 
+// Shared by add/remove so a name can only ever address a file directly inside DIR.
+function safeName(name) {
+  const s = String(name == null ? '' : name).replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (!s || s === '.' || s === '..') return null;
+  return s;
+}
+
 function add(name, content) {
   fs.mkdirSync(DIR(), { recursive: true });
-  const p = path.join(DIR(), name.replace(/[^a-zA-Z0-9._-]/g, '_'));
-  fs.writeFileSync(p, content || '');
+  const n = safeName(name);
+  if (!n) return { ok: false, error: 'invalid name' };
+  const p = path.join(DIR(), n);
+  security.writeFileInside(p, [DIR()], content || '', 'utf8');
   const chunks = chunk(content || '');
   return { name, path: p, chunks: chunks.length };
 }
@@ -31,7 +41,15 @@ function search(query, k) {
   return results.sort((a, b) => b.score - a.score).slice(0, k || 8);
 }
 function remove(name) {
-  try { fs.unlinkSync(path.join(DIR(), name)); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  const n = safeName(name);
+  if (!n) return { ok: false, error: 'invalid name' };
+  const p = path.join(DIR(), n);
+  try {
+    const real = security.realpathLoose(p);
+    if (!security.isInside(security.realpathLoose(DIR()), real)) return { ok: false, error: 'path is outside the knowledge base' };
+    fs.unlinkSync(real);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
 }
 
 module.exports = { add, chunk, list, search, remove };

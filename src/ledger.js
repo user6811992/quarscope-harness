@@ -21,17 +21,26 @@ function append(event, payload) {
   const seq = nextSeq();
   const body = JSON.stringify({ seq, event, payload: payload || {}, prev });
   const h = hash(body);
+  let stored = false;
   try {
     db.get().prepare('INSERT INTO ledger (seq, event, payload, prev, hash) VALUES (?,?,?,?,?)').run(seq, event, JSON.stringify(payload || {}), prev, h);
+    stored = true;
   } catch (e) {}
-  return { seq, event, hash: h, prev };
+  return { seq, event, hash: h, prev, stored };
+}
+
+function parsePayload(raw) {
+  try { return { ok: true, value: JSON.parse(raw || '{}') }; } catch (e) { return { ok: false }; }
 }
 
 function verify() {
   const rows = list();
   let prev = '0'.repeat(64);
   for (const r of rows) {
-    const body = JSON.stringify({ seq: r.seq, event: r.event, payload: JSON.parse(r.payload || '{}'), prev });
+    const parsed = parsePayload(r.payload);
+    // A corrupted payload means the chain is broken - report it, do not throw.
+    if (!parsed.ok) return { ok: false, brokenAt: r.seq, reason: 'invalid payload JSON' };
+    const body = JSON.stringify({ seq: r.seq, event: r.event, payload: parsed.value, prev });
     if (hash(body) !== r.hash || r.prev !== prev) return { ok: false, brokenAt: r.seq };
     prev = r.hash;
   }

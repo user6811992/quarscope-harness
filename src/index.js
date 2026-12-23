@@ -32,10 +32,16 @@ const CLI_VALUE_FLAGS = new Set(['--model', '--root', '--agent', '--approval-mod
 // available; otherwise keep host execution (resolveMode({sandbox:true}) would
 // fail closed and block every command on machines without Docker).
 let _autoSandbox;
+let _autoSandboxWarned = false;
 function autoSandboxAvailable() {
   if (_autoSandbox === undefined) {
-    try { _autoSandbox = require('./sandbox_exec').resolveMode({ sandbox: true }) === 'container'; }
+    try { _autoSandbox = require('./sandbox_exec').autoEnabled(); }
     catch (e) { _autoSandbox = false; }
+  }
+  // Never fall back to host execution silently.
+  if (!_autoSandbox && !_autoSandboxWarned && process.env.QUARSCOPE_SANDBOX !== 'off') {
+    _autoSandboxWarned = true;
+    console.error('[quarscope] sandbox unavailable (no container runtime/image); commands run on the host. Set QUARSCOPE_SANDBOX=off to silence.');
   }
   return _autoSandbox;
 }
@@ -260,7 +266,7 @@ async function main() {
       let reason = 'complete';
       await lifecycle.emit('turn_start');
       try {
-        const r = await runAgent({ model: tuiModel, messages: [{ role: 'user', content: cmd }], projectRoot: projectRootPath(), autoApprove: true, allowDestructive: true, charter: true, sandbox: autoSandboxAvailable(), signal: ac.signal, onEvent: () => {}, contextFiles: true, addDirs: tuiAddDirs, allowShell: tuiAllowShell, autoSkills: tuiAutoSkills });
+        const r = await runAgent({ model: tuiModel, messages: [{ role: 'user', content: cmd }], projectRoot: projectRootPath(), autoApprove: true, allowDestructive: process.env.QUARSCOPE_TUI_ALLOW_DESTRUCTIVE === 'true', charter: true, sandbox: autoSandboxAvailable(), signal: ac.signal, onEvent: () => {}, contextFiles: true, addDirs: tuiAddDirs, allowShell: tuiAllowShell, autoSkills: tuiAutoSkills });
         const finalText = (r.final && r.final.final) || '(no reply)';
         if (ac.signal.aborted) reason = 'cancelled';
         else if (/^error:/i.test(String(finalText))) reason = 'error';
@@ -411,8 +417,9 @@ async function main() {
       const key = approvalKey(name, args);
       return s.exact.has(key) && fresh(s.exact.get(key));
     }
-    function requestApproval(sid, name, args, writeEvent) {
-      if (rememberedApproval(sid, name, args)) return Promise.resolve(true);
+    function requestApproval(sid, name, args, writeEvent, meta) {
+      // A remembered approval must not satisfy an unconditional policy ask.
+      if (!(meta && meta.alwaysAsk) && rememberedApproval(sid, name, args)) return Promise.resolve(true);
       return new Promise((resolve) => {
         const id = 'ap_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(8).toString('hex');
         const timer = setTimeout(() => { pendingApprovals.delete(id); resolve(false); }, 5 * 60 * 1000);
@@ -520,6 +527,12 @@ async function main() {
       const security = require('./core/security');
       const resolved = path.resolve(String(target || ''));
       const real = security.realpathLoose(resolved);
+      // The harness's own data dir (sessions, endpoints, vault, rollback
+      // snapshots) is never a valid file-API target, even under the project root.
+      const dataReal = security.realpathLoose(DATA_DIR);
+      if (security.isInside(dataReal, real)) {
+        throw Object.assign(new Error('path is inside the harness data directory'), { status: 403 });
+      }
       for (const root of allowedRoots()) {
         const rootReal = security.realpathLoose(root);
         if (security.isInside(rootReal, real)) return real;
@@ -615,8 +628,8 @@ async function main() {
             if (!allowed) { sendJson(res, 403, { error: 'insufficient_scope', required, granted: patScopes }); return; }
           }
           // Admin-only mutations: PATs cannot change auth, backend, install, trust or project state.
-          const ADMIN_PREFIXES = ['/api/config', '/api/backend', '/api/endpoints', '/api/mcp/', '/api/hardware-profiles', '/api/connection-profiles', '/api/models/trust', '/api/projects'];
-          const isAdminMutation = req.method !== 'GET' && ADMIN_PREFIXES.some((p) => urlPathOnly === p || urlPathOnly.startsWith(p.endsWith('/') ? p : p + '/'));
+          const ADMIN_PREFIXES = ['/api/config', '/api/backend', '/api/endpoints', '/api/mcp/', '/api/hardware-profiles', '/api/connection-profiles', '/api/models/trust', '/api/models/canary', '/api/projects', '/api/scheduled-tasks'];
+          const isAdminMutation = req.method !== 'GET' && (ADMIN_PREFIXES.some((p) => urlPathOnly === p || urlPathOnly.startsWith(p.endsWith('/') ? p : p + '/')) || /^\/api\/re\/cases\/[^/]+\/analyze$/.test(urlPathOnly));
           if (isAdminMutation) {
             sendJson(res, 403, { error: 'admin token required' }); return;
           }
@@ -657,7 +670,7 @@ async function main() {
           else if (approvalMode === 'full-auto') systemPrompt += ' Full-auto mode: tools may run without approval; prefer the least destructive action.';
           const __msg = String(parsed.message || '').trim();
           // Slash commands mutate global config even though they arrive as chat.
-          if ((patScopes || readOnly) && /^\/(?:backend|model)\b/i.test(__msg)) {
+          if ((patScopes || readOnly) && /^(?:\/(?:backend|model)\b|change the (?:backend|model) to\b)/i.test(__msg)) {
             sendJson(res, 403, { error: 'admin token required for /backend or /model' + (readOnly ? ' in read-only mode' : '') });
             return;
           }
@@ -714,7 +727,7 @@ async function main() {
                 rollback: true,
                 charter: true,
                 sandbox: autoSandboxAvailable(),
-                approvalHandler: (toolName, toolArgs) => requestApproval(sid, toolName, toolArgs, writeEvent),
+                approvalHandler: (toolName, toolArgs, meta) => requestApproval(sid, toolName, toolArgs, writeEvent, meta),
               });
               const reply = (result.final && result.final.final) || fullReply;
               const updated = history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
@@ -771,6 +784,11 @@ async function main() {
         }
         if (req.method === 'POST' && req.url.split('?')[0] === '/api/rollback') {
           const parsed = await readJson(req);
+          // A snapshot is only trusted for paths the caller may touch anyway;
+          // otherwise a forged snapshot file is an arbitrary-write primitive.
+          const snap = require('./rollback').get(parsed.id);
+          if (!snap) { sendJson(res, 404, { ok: false, error: 'no snapshot: ' + parsed.id }); return; }
+          try { assertAllowedPath(snap.path); } catch (e) { sendJson(res, 403, { error: String(e.message || e) }); return; }
           const r = require('./rollback').restore(parsed.id);
           sendJson(res, r.ok ? 200 : 400, r);
           return;
@@ -1163,7 +1181,10 @@ async function main() {
         }
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/models/scan') {
           const roots = new URL(req.url, 'http://x').searchParams.get('roots');
-          const rootList = require('./model_discovery').normalizeRoots(roots);
+          let rootList = require('./model_discovery').normalizeRoots(roots);
+          // A scoped PAT must not get the all-drives default just because it
+          // omitted the parameter.
+          if (patScopes && !roots) rootList = allowedRoots();
           try { for (const r of (rootList || [])) assertAllowedForScopedPat(r); }
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           const backend = require('./backends').getType();
@@ -1191,6 +1212,8 @@ async function main() {
         if (req.method === 'POST' && urlPathOnly === '/api/models/fit') {
           const parsed = await readJson(req);
           if (!parsed || !parsed.model) { sendJson(res, 400, { error: 'model path required' }); return; }
+          try { parsed.model = assertAllowedForScopedPat(parsed.model); }
+          catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           const hw = require('./hardware').detect();
           const devices = parsed.devices || hw.gpus || [];
           const r = require('./model_fit').fit(parsed.model, devices, { ...parsed, ramGB: parsed.ramGB || hw.totalRAM_GB });
@@ -1394,7 +1417,10 @@ async function main() {
         }
         if (req.method === 'POST' && req.url.split('?')[0] === '/api/security-logs') {
           const parsed = await readJson(req);
-          const doc = require('./security_logs').generate({ seed: parsed.seed, perScenario: parsed.perScenario, ids: parsed.ids });
+          // Caller-controlled volume: clamp before generating.
+          const perScenario = Math.max(1, Math.min(parseInt(parsed.perScenario, 10) || 12, 200));
+          const ids = Array.isArray(parsed.ids) ? parsed.ids.slice(0, 50) : parsed.ids;
+          const doc = require('./security_logs').generate({ seed: parsed.seed, perScenario, ids });
           if (parsed.format === 'jsonl') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(require('./security_logs').toJsonl(doc)); return; }
           if (parsed.format === 'csv') { res.writeHead(200, { 'Content-Type': 'text/csv' }); res.end(require('./security_logs').toCsv(doc)); return; }
           sendJson(res, 200, Object.assign({}, doc, { expectations: require('./security_logs').expectations(doc) }));
@@ -1538,7 +1564,7 @@ async function main() {
           try { resolved = assertAllowedPath(parsed.path); }
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
           try {
-            require('fs').mkdirSync(require('path').dirname(resolved), { recursive: true });
+            require('./core/security').mkdirInside(require('path').dirname(resolved), allowedRoots());
             require('./core/security').writeFileInside(resolved, allowedRoots(), String(parsed.content == null ? '' : parsed.content));
             sendJson(res, 200, { ok: true, path: resolved, bytes: Buffer.byteLength(String(parsed.content || '')) });
           } catch (e) { sendJson(res, 500, { error: String(e.message || e) }); }
@@ -1883,7 +1909,8 @@ async function main() {
         }
         if (req.method === 'POST' && req.url.split('?')[0] === '/api/dag-run') {
           const parsed = await readJson(req);
-          const r = await require('./orchestrator').run(parsed.nodes || [], { projectRoot: projectRootPath() });
+          const nodes = (Array.isArray(parsed.nodes) ? parsed.nodes : []).slice(0, 50);
+          const r = await require('./orchestrator').run(nodes, { projectRoot: projectRootPath() });
           sendJson(res, 200, { id: r.id, waves: r.waves, nodes: r.nodes });
           return;
         }
@@ -1960,15 +1987,20 @@ async function main() {
           return;
         }
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/config') {
+          // Never echo credentials embedded in URLs (backend or proxy).
+          const withoutCreds = (u) => {
+            try { const x = new URL(String(u)); if (x.username || x.password) { x.username = ''; x.password = ''; } return x.toString(); }
+            catch (e) { return String(u || ''); }
+          };
           sendJson(res, 200, {
             projectRootAllowlist: process.env.QUARSCOPE_PROJECT_ROOT_ALLOWLIST || '',
             sttUrl: process.env.STT_URL || '',
             ttsUrl: process.env.TTS_URL || '',
             BACKEND_TYPE: process.env.BACKEND_TYPE || '',
-            BACKEND_URL: process.env.BACKEND_URL || '',
+            BACKEND_URL: withoutCreds(process.env.BACKEND_URL || ''),
             // Write-only: the value never leaves the server.
             BACKEND_API_KEY_SET: !!(require('./backends').state.apiKey),
-            proxy: process.env.HTTPS_PROXY || process.env.HTTP_PROXY || '',
+            proxy: withoutCreds(process.env.HTTPS_PROXY || process.env.HTTP_PROXY || ''),
             QUARSCOPE_MODEL: process.env.QUARSCOPE_MODEL || '',
             REA_BIN: process.env.REA_BIN || '',
             GHIDRA_MCP_URL: process.env.GHIDRA_MCP_URL || '',
@@ -2223,7 +2255,9 @@ async function main() {
             }
             if (action === 'triage' && req.method === 'POST') {
               const parsed = await readJson(req).catch(() => ({}));
-              const r = await rc.triageCaseAsync(caseId, parsed || {});
+              // Only the intent comes from the request: timeout/memory limits are
+              // not caller-controlled.
+              const r = await rc.triageCaseAsync(caseId, { force: !!(parsed && parsed.force === true) });
               sendJson(res, r.ok ? 200 : failStatus(r, true), r);
               return;
             }
@@ -2360,6 +2394,14 @@ async function main() {
     };
     const server = http.createServer(async (req, res) => {
       const urlPath = req.url.split('?')[0];
+      // Same-origin/DNS-rebinding guard as the web server, plus a JSON-only
+      // body so a cross-site form/text POST cannot reach the model API.
+      if (!require('./http_utils').hostAllowed(req, host) || !require('./http_utils').originMatchesHost(req)) {
+        sendErr(res, 403, 'forbidden host or origin', 'invalid_request_error'); return;
+      }
+      if (req.method === 'POST' && !require('./http_utils').isJsonContentType(req)) {
+        sendErr(res, 415, 'Content-Type must be application/json', 'invalid_request_error'); return;
+      }
       // Auth when a token is configured.
       const expected = proxyToken();
       if (expected) {

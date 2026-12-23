@@ -2,13 +2,36 @@
 // Plugin marketplace: discover, install, manage plugins (OpenCode-style) with categories, ratings, deps, versions.
 const fs = require('fs');
 const path = require('path');
+const security = require('./core/security');
+const ssrfGuard = require('./ssrf_guard');
 const { DATA_DIR } = require('./core/config');
-const https = require('https');
 const crypto = require('crypto');
 
 const REGISTRY_URL = process.env.QUARSCOPE_PLUGIN_REGISTRY || '';
 const PLUGINS_DIR = () => path.join(DATA_DIR, 'plugins');
 const INSTALLED_FILE = () => path.join(PLUGINS_DIR(), 'installed.json');
+
+// Plugin names are directory names: no separators, drive letters or `..`.
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+function pluginDir(name) {
+  const s = String(name == null ? '' : name);
+  if (!NAME_RE.test(s)) return null;
+  const base = PLUGINS_DIR();
+  const dir = path.join(base, s);
+  const realBase = security.realpathLoose(base);
+  const realDir = security.realpathLoose(dir);
+  if (!security.isInside(realBase, realDir)) return null;
+  return { base: realBase, dir: realDir };
+}
+
+// One size/time-capped GET, SSRF-guarded (private addresses need the explicit
+// QUARSCOPE_ALLOW_PRIVATE_URLS opt-out).
+async function fetchText(url) {
+  const r = await ssrfGuard.requestPublic(url, { timeoutMs: 20000, maxBytes: 2 * 1024 * 1024, headers: { 'User-Agent': 'QuarScope' } });
+  if (r.status !== 200) throw new Error('HTTP ' + r.status);
+  return r.text;
+}
 
 // Curated featured plugins (built-in catalog, always available offline)
 const FEATURED = [
@@ -33,13 +56,7 @@ function categories() { return [...new Set(FEATURED.map((p) => p.category))].sor
 async function fetchRegistry() {
   if (!REGISTRY_URL) return FEATURED;
   try {
-    const buf = await new Promise((resolve, reject) => {
-      https.get(REGISTRY_URL, { headers: { 'User-Agent': 'QuarScope' } }, (r) => {
-        if (r.statusCode !== 200) { r.resume(); return reject(new Error('HTTP ' + r.statusCode)); }
-        let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b));
-      }).on('error', reject);
-    });
-    const parsed = JSON.parse(buf);
+    const parsed = JSON.parse(await fetchText(REGISTRY_URL));
     return Array.isArray(parsed.plugins) ? parsed.plugins : (Array.isArray(parsed) ? parsed : []);
   } catch (e) { return []; }
 }
@@ -62,30 +79,32 @@ async function search(query, opts) {
 }
 
 async function install(name, opts) {
+  return installWithSeen(name, opts, new Set());
+}
+
+async function installWithSeen(name, opts, seen) {
   opts = opts || {};
+  if (seen.has(name)) return { ok: true, name, skipped: 'dependency cycle' };
+  if (seen.size > 64) return { ok: false, error: 'dependency depth limit exceeded' };
   const reg = await fetchRegistry();
   const source = (reg.length ? reg : FEATURED).find((p) => p.name === name);
   if (!source && !opts.url && !opts.content) return { ok: false, error: 'plugin not found in registry' };
+  const loc = pluginDir(name);
+  if (!loc) return { ok: false, error: 'invalid plugin name: ' + name };
   if (isInstalled(name) && !opts.force) return { ok: false, error: 'already installed (use force to reinstall)' };
+  seen.add(name);
 
-  const dir = path.join(PLUGINS_DIR(), name);
+  const dir = loc.dir;
   fs.mkdirSync(dir, { recursive: true });
 
   // Download or write
   let content = opts.content || null;
   const url = opts.url || (source && source.url);
   if (url && !content) {
-    try {
-      content = await new Promise((resolve, reject) => {
-        https.get(url, { headers: { 'User-Agent': 'QuarScope' } }, (r) => {
-          if (r.statusCode !== 200) { r.resume(); return reject(new Error('HTTP ' + r.statusCode)); }
-          let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b));
-        }).on('error', reject);
-      });
-    } catch (e) { return { ok: false, error: 'download failed: ' + e.message }; }
+    try { content = await fetchText(url); } catch (e) { return { ok: false, error: 'download failed: ' + e.message }; }
   }
-  if (content) fs.writeFileSync(path.join(dir, 'index.js'), content);
-  else fs.writeFileSync(path.join(dir, 'index.js'), '// plugin: ' + name + '\nmodule.exports = {};\n');
+  if (content) security.writeFileInside(path.join(dir, 'index.js'), [loc.base], content, 'utf8');
+  else security.writeFileInside(path.join(dir, 'index.js'), [loc.base], '// plugin: ' + name + '\nmodule.exports = {};\n', 'utf8');
 
   // Write metadata
   const meta = {
@@ -100,14 +119,14 @@ async function install(name, opts) {
     enabled: true,
     dependencies: (source && source.dependencies) || opts.dependencies || [],
   };
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
+  security.writeFileInside(path.join(dir, 'meta.json'), [loc.base], JSON.stringify(meta, null, 2), 'utf8');
 
-  // Check dependencies
+  // Check dependencies (the shared `seen` set stops cycles)
   const missingDeps = meta.dependencies.filter((d) => !isInstalled(d));
   if (missingDeps.length) {
     // auto-install deps
     for (const dep of missingDeps) {
-      const r = await install(dep);
+      const r = await installWithSeen(dep, {}, seen);
       if (!r.ok) console.error('failed to install dep:', dep, r.error);
     }
   }
@@ -119,10 +138,11 @@ async function install(name, opts) {
 }
 
 function uninstall(name) {
+  const loc = pluginDir(name);
+  if (!loc) return { ok: false, error: 'invalid plugin name: ' + name };
   const installed = loadInstalled().filter((p) => p.name !== name);
   saveInstalled(installed);
-  const dir = path.join(PLUGINS_DIR(), name);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  try { fs.rmSync(loc.dir, { recursive: true, force: true }); } catch (e) {}
   return { ok: true, name };
 }
 

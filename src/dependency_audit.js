@@ -5,8 +5,45 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const security = require('./core/security');
 
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+// The audited project is untrusted: do not hand npm the harness's credentials.
+const ENV_ALLOW = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'LANG', 'LC_ALL', 'SHELL', 'TERM', 'PWD', 'USER', 'USERNAME', 'LOGNAME']);
+function auditEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (ENV_ALLOW.has(k.toUpperCase())) env[k] = v;
+  }
+  return Object.assign(env, {
+    npm_config_update_notifier: 'false',
+    npm_config_fund: 'false',
+    npm_config_audit: 'true',
+  });
+}
+
+// On Windows npm is a .cmd shim, so `cmd /c npm` used to be required - but cmd
+// resolves `npm` from the project cwd first, letting a committed npm.cmd run.
+// Resolve the real npm CLI script from the node installation or from absolute
+// PATH entries that are outside the project, and run it with node directly.
+function findNpmCli(projectRoot) {
+  const root = path.resolve(projectRoot || '.');
+  const candidates = [path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')];
+  for (const d of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!d || !path.isAbsolute(d)) continue;
+    candidates.push(path.join(d, 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  }
+  for (const c of candidates) {
+    try {
+      if (!fs.statSync(c).isFile()) continue;
+      const real = security.realpathLoose(c);
+      if (security.isInside(root, real)) continue;
+      return real;
+    } catch (e) { /* keep looking */ }
+  }
+  return null;
+}
 
 const SEVERITIES = ['low', 'moderate', 'high', 'critical'];
 
@@ -69,14 +106,18 @@ function parseNpmAuditJson(input) {
 
 function runNpm(args, opts) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.platform === 'win32' ? 'cmd' : npmCmd, process.platform === 'win32' ? ['/c', 'npm', ...args] : args, {
+    let cmd = npmCmd;
+    let argv = args;
+    if (process.platform === 'win32') {
+      const cli = findNpmCli(opts.root);
+      if (!cli) return reject(new Error('npm CLI not found outside the project directory'));
+      cmd = process.execPath;
+      argv = [cli, ...args];
+    }
+    const child = spawn(cmd, argv, {
       cwd: opts.root,
       timeout: opts.timeout,
-      env: Object.assign({}, process.env, {
-        npm_config_update_notifier: 'false',
-        npm_config_fund: 'false',
-        npm_config_audit: 'true',
-      }),
+      env: auditEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';

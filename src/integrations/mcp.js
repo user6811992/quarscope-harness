@@ -4,16 +4,65 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../core/config');
+const { readCapped } = require('../http_utils');
 const mcpUsage = require('../mcp_usage');
 const mcpPolicy = require('../mcp_policy');
 const mcpPinning = require('../mcp_pinning');
+
+// Untrusted servers must not be able to exhaust harness memory/disk.
+const MAX_MESSAGE_BYTES = Number(process.env.QUARSCOPE_MCP_MAX_MESSAGE) > 0 ? Number(process.env.QUARSCOPE_MCP_MAX_MESSAGE) : 8 * 1024 * 1024;
+const MAX_HTTP_BODY_BYTES = Number(process.env.QUARSCOPE_MCP_MAX_RESPONSE) > 0 ? Number(process.env.QUARSCOPE_MCP_MAX_RESPONSE) : 8 * 1024 * 1024;
+const MAX_LOG_BYTES = Number(process.env.QUARSCOPE_MCP_MAX_LOG) > 0 ? Number(process.env.QUARSCOPE_MCP_MAX_LOG) : 1024 * 1024;
+
+function logFileFor(name) {
+  return path.join(DATA_DIR, 'mcp-' + String(name || 'server').replace(/[^A-Za-z0-9_-]/g, '') + '.log');
+}
+
+function appendLog(name, data) {
+  try {
+    const file = logFileFor(name);
+    let size = 0;
+    try { size = fs.statSync(file).size; } catch (e) {}
+    if (size >= MAX_LOG_BYTES) {
+      // Keep one rotated file; never let a chatty server fill the disk.
+      try { fs.rmSync(file + '.1', { force: true }); } catch (e) {}
+      try { fs.renameSync(file, file + '.1'); } catch (e) { try { fs.unlinkSync(file); } catch (e2) {} }
+      size = 0;
+    }
+    const room = MAX_LOG_BYTES - size;
+    if (room <= 0) return;
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+    fs.appendFileSync(file, buf.length > room ? buf.subarray(0, room) : buf);
+  } catch (e) {}
+}
+
+async function readBodyCapped(res, cap) {
+  if (res && res.body && typeof res.body.getReader === 'function') return readCapped(res, cap);
+  // Test doubles / runtimes without a stream body: still bound what we keep.
+  const text = await res.text();
+  return text.length > cap ? text.slice(0, cap) : text;
+}
+
+function isTimeoutError(e) {
+  if (!e) return false;
+  if (e.name === 'TimeoutError' || e.code === 'ETIMEDOUT') return true;
+  const msg = String(e.message || '');
+  return /^timeout:/.test(msg) || /\btimed? ?out\b/i.test(msg);
+}
 
 function reviewHost(server, client) {
   const name = (server && server.name) || 'mcp';
   try {
     client.hostState = mcpPinning.reviewServer(name, server, client.tools || [], { resources: client.resources, prompts: client.prompts });
   } catch (e) {
-    client.hostState = { name, pinned: false, untrusted: true, needsReview: false, error: String((e && e.message) || e), security: { safe: true, findings: [] }, diff: null };
+    // Fail closed: a review that could not complete (e.g. a schema too deep to
+    // hash) must never be treated as a clean review.
+    const error = String((e && e.message) || e);
+    client.hostState = {
+      name, pinned: false, untrusted: true, needsReview: true, error,
+      security: { safe: false, findings: [{ name, kind: 'server', issues: [{ type: 'review-error', detail: error }] }] },
+      diff: null,
+    };
   }
   return client.hostState;
 }
@@ -56,7 +105,7 @@ function setBudget(name, budget) {
 
 async function guardedCall(server, toolName, fn, opts, client) {
   const name = (server && server.name) || 'mcp';
-  const policy = mcpPolicy.checkCall(server, toolName, { offline: process.env.QUARSCOPE_OFFLINE === '1' || process.env.QUARSCOPE_OFFLINE === 'true' });
+  const policy = mcpPolicy.checkCall(server, toolName, { offline: require('../core/config').isOffline() });
   if (!policy.ok) {
     const err = new Error(policy.error);
     err.code = policy.code;
@@ -138,11 +187,12 @@ class McpHttpClient {
     const id = ++this.id;
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     const r = await fetch(this.url, { method: 'POST', headers: this.headers, body, signal: AbortSignal.timeout(this.timeoutMs) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.delivered = true; throw e; }
     const ct = r.headers.get('content-type') || '';
     if (ct.includes('text/event-stream')) {
       // read SSE until a message with our id
-      const text = await r.text();
+      const text = await readBodyCapped(r, MAX_HTTP_BODY_BYTES);
+      if (text.length >= MAX_HTTP_BODY_BYTES) { const e = new Error('MCP response exceeded ' + MAX_HTTP_BODY_BYTES + ' bytes'); e.delivered = true; throw e; }
       const lines = text.split('\n');
       for (const line of lines) {
         const t = line.trim();
@@ -152,14 +202,20 @@ class McpHttpClient {
           if (msg.id === id) return msg.result;
         } catch (e) {}
       }
-      throw new Error('no response for ' + method);
+      const e = new Error('no response for ' + method); e.delivered = true; throw e;
     }
-    const data = await r.json();
-    if (data.error) throw new Error(data.error.message || 'rpc error');
+    const text = await readBodyCapped(r, MAX_HTTP_BODY_BYTES);
+    if (text.length >= MAX_HTTP_BODY_BYTES) { const e = new Error('MCP response exceeded ' + MAX_HTTP_BODY_BYTES + ' bytes'); e.delivered = true; throw e; }
+    let data;
+    try { data = JSON.parse(text); } catch (e) { const err = new Error('invalid JSON response from MCP server'); err.delivered = true; throw err; }
+    if (data.error) { const e = new Error(data.error.message || 'rpc error'); e.delivered = true; throw e; }
     return data.result;
   }
   async _notify(method, params) {
-    try { await fetch(this.url, { method: 'POST', headers: this.headers, body: JSON.stringify({ jsonrpc: '2.0', method, params }), signal: AbortSignal.timeout(this.timeoutMs) }); } catch (e) {}
+    try {
+      const r = await fetch(this.url, { method: 'POST', headers: this.headers, body: JSON.stringify({ jsonrpc: '2.0', method, params }), signal: AbortSignal.timeout(this.timeoutMs) });
+      try { if (r && r.body && typeof r.body.cancel === 'function') await r.body.cancel(); } catch (e) {}
+    } catch (e) {}
   }
   async _callTool(name, args, opts) {
     // reconnect on failure
@@ -168,8 +224,13 @@ class McpHttpClient {
       return r;
     } catch (e) {
       if (e && e.code === 'MCP_BUDGET_EXCEEDED') throw e;
+      // A timed-out request may already have run server-side; retrying could
+      // duplicate a write. The stdio client refuses to retry timeouts too.
+      if (isTimeoutError(e) || (e && e.delivered)) throw e;
       await this.start(2).catch(() => {});
-      if (this.hostState && this.hostState.needsReview && !(opts && opts.approved === true)) throw hostReviewError((this.server && this.server.name) || 'mcp', name);
+      // A reconnect is a fresh review: a stale `approved: true` for the old
+      // tool set must not authorize the new one.
+      if (this.hostState && this.hostState.needsReview) throw hostReviewError((this.server && this.server.name) || 'mcp', name);
       const r = await this._request('tools/call', { name, arguments: args || {} });
       return r;
     }
@@ -220,15 +281,13 @@ class McpClient {
       // A dead child makes stdin emit EPIPE asynchronously; without a listener
       // that is an uncaught 'error' event.
       this.proc.stdin.on('error', () => {});
-      this.proc.stderr.on('data', (d) => {
-        try { fs.appendFileSync(path.join(DATA_DIR, 'mcp-' + String(this.server.name || 'server').replace(/[^A-Za-z0-9_-]/g, '') + '.log'), d); } catch (e) {}
-      });
+      this.proc.stderr.on('data', (d) => appendLog(this.server.name, d));
       const child = this.proc;
       child.on('exit', (code) => {
         // Only clear the slot if this is still the current process.
         if (this.proc === child) {
           this.proc = null;
-          try { fs.appendFileSync(path.join(DATA_DIR, 'mcp-' + String(this.server.name || 'server').replace(/[^A-Za-z0-9_-]/g, '') + '.log'), JSON.stringify({ ts: new Date().toISOString(), event: 'exit', code }) + '\n'); } catch (e) {}
+          appendLog(this.server.name, JSON.stringify({ ts: new Date().toISOString(), event: 'exit', code }) + '\n');
         }
       });
       this.proc.on('error', (e) => reject(e));
@@ -250,6 +309,7 @@ class McpClient {
       const line = this.buffer.slice(0, idx).trim();
       this.buffer = this.buffer.slice(idx + 1);
       if (!line) continue;
+      if (line.length > MAX_MESSAGE_BYTES) { this._failOutput(new Error('MCP server message exceeded ' + MAX_MESSAGE_BYTES + ' bytes')); return; }
       try {
         const msg = JSON.parse(line);
         if (msg.id !== undefined && this.pending.has(msg.id)) {
@@ -265,6 +325,14 @@ class McpClient {
         }
       } catch (e) {}
     }
+    // A server that never emits a newline must not grow the buffer forever.
+    if (this.buffer.length > MAX_MESSAGE_BYTES) this._failOutput(new Error('MCP server output exceeded ' + MAX_MESSAGE_BYTES + ' bytes without a newline'));
+  }
+  _failOutput(err) {
+    this.buffer = '';
+    for (const p of this.pending.values()) { try { p.reject(err); } catch (e) {} }
+    this.pending = new Map();
+    try { if (this.proc) this.proc.kill(); } catch (e) {}
   }
   _request(method, params, timeoutMs) {
     return new Promise((resolve, reject) => {
@@ -292,7 +360,9 @@ class McpClient {
       // kill the in-flight REA analysis and loop forever.
       if (/^timeout:/.test(String((e && e.message) || e))) throw e;
       try { await this.start(); } catch (e2) {}
-      if (this.hostState && this.hostState.needsReview && !(opts && opts.approved === true)) throw hostReviewError((this.server && this.server.name) || 'mcp', name);
+      // A reconnect is a fresh review: a stale `approved: true` for the old
+      // tool set must not authorize the new one.
+      if (this.hostState && this.hostState.needsReview) throw hostReviewError((this.server && this.server.name) || 'mcp', name);
       return await this._request('tools/call', { name, arguments: args || {} }, this.toolTimeoutMs);
     }
   }

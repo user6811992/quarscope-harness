@@ -98,7 +98,7 @@ function presetAvailability(id, opts) {
   const def = PRESETS[id];
   if (!def) return { ok: false, error: 'unknown preset: ' + id };
   const missingEnv = (def.requiresEnv || []).filter((k) => !process.env[k]);
-  if (def.online && process.env.QUARSCOPE_OFFLINE === '1') {
+  if (def.online && require('./core/config').isOffline()) {
     return { ok: false, code: 'OFFLINE', error: id + ' is an online preset and QUARSCOPE_OFFLINE=1' };
   }
   if (missingEnv.length && !opts.allowMissingEnv) {

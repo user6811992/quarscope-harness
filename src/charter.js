@@ -37,28 +37,35 @@ function toPolicy(charter) {
 function normalizePath(p) {
   let s = String(p == null ? '' : p).trim().replace(/\\/g, '/');
   if (!s) return '';
-  s = path.posix.normalize(s);
-  return s.replace(/^\.\//, '').replace(/\/+$/, '');
+  s = path.posix.normalize(s).replace(/^\.\//, '').replace(/\/+$/, '');
+  return process.platform === 'win32' ? s.toLowerCase() : s;
 }
 
 function enforce(charter, toolName, args) {
   if (!charter) return { allowed: true };
   if ((charter.forbidden_tools || []).includes(toolName)) return { allowed: false, reason: 'charter forbids tool: ' + toolName };
   const paths = [args && args.path, args && args.file_path, args && args.filePath].filter(Boolean).map(String);
+  const commandText = args && typeof args.command === 'string' ? args.command : '';
   const charterRoot = charter.path ? path.dirname(path.dirname(charter.path)) : null;
+  const security = require('./core/security');
+  // Compare the raw path, its path relative to the charter root, and the real
+  // path (so junctions/symlinks and ./ or .. spellings cannot dodge a rule).
+  const variants = [];
+  for (const p of paths) {
+    variants.push(normalizePath(p));
+    if (charterRoot) {
+      const abs = path.isAbsolute(p) ? p : path.resolve(charterRoot, p);
+      variants.push(normalizePath(path.relative(charterRoot, abs)));
+      try { variants.push(normalizePath(path.relative(charterRoot, security.realpathLoose(abs)))); } catch (e) {}
+    }
+  }
+  const cmdNorm = normalizePath(commandText);
   for (const pat of charter.protected_paths || []) {
     const patN = normalizePath(pat);
     if (!patN) continue;
-    const hit = paths.some((p) => {
-      const pn = normalizePath(p);
-      if (pn === patN || pn.startsWith(patN + '/')) return true;
-      if (charterRoot && path.isAbsolute(p)) {
-        const rel = normalizePath(path.relative(charterRoot, p));
-        return rel === patN || rel.startsWith(patN + '/');
-      }
-      return false;
-    });
-    if (hit) return { allowed: false, reason: 'protected path: ' + pat };
+    if (variants.some((v) => v === patN || v.startsWith(patN + '/'))) return { allowed: false, reason: 'protected path: ' + pat };
+    // Command tools (run_command/run_python) can reach a protected path by name.
+    if (cmdNorm && cmdNorm.includes(patN)) return { allowed: false, reason: 'protected path in command: ' + pat };
   }
   const approval = (charter.require_approval || []).includes(toolName);
   const gates = charter.quality_gates || [];

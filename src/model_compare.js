@@ -14,7 +14,10 @@ async function compare(prompt, models, opts) {
         messages: [{ role: 'user', content: prompt }],
         projectRoot,
         onEvent: () => {},
-        autoApprove: true,
+        autoApprove: opts.autoApprove === true,
+        readOnly: opts.readOnly === true,
+        charter: opts.charter || undefined,
+        sandbox: require('./sandbox_exec').autoEnabled(),
         tokenBudgetTotal: opts.tokenBudget || 0,
       });
       const duration = Date.now() - start;

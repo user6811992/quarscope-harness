@@ -182,6 +182,7 @@ async function run(opts) {
       endpoint: spec.endpoint || opts.endpoint || undefined,
       messages: [{ role: 'system', content: PROMPTS[stage] + (spec.cloud ? ' You have no tools in this run; use only the provided text.' : '') }, { role: 'user', content: user }],
       projectRoot: runRoot,
+      sandbox: require('./sandbox_exec').autoEnabled(),
       sessionId: id + ':' + stage + (attempt ? ':' + attempt : ''),
       signal: opts.signal,
       allowedTools: spec.cloud ? undefined : (tools || undefined),
@@ -320,7 +321,14 @@ async function run(opts) {
           try { approved = !!(await opts.approvalHandler('quality_gate', { command: cmd })); } catch (e) { approved = false; }
         }
         if (!approved) { gateResults.push({ gate: cmd, ok: false, error: 'not approved' }); continue; }
-        const gr = await require('./core/security').runProcess(cmd, [], { cwd: runRoot, shell: true, timeout: 120000, signal: opts.signal });
+        // Gates are project commands: run them with the same secret-stripped
+        // environment as model commands, never the harness's full env.
+        const gateEnv = {};
+        for (const [k, v] of Object.entries(process.env)) {
+          if (/(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY|VAULT|PASSPHRASE)/i.test(k)) continue;
+          gateEnv[k] = v;
+        }
+        const gr = await require('./core/security').runProcess(cmd, [], { cwd: runRoot, shell: true, timeout: 120000, signal: opts.signal, env: gateEnv });
         gateResults.push({ gate: cmd, ok: gr.ok, output: String(gr.output || '').slice(-2000) });
       }
       save('gates-' + cycle, JSON.stringify(gateResults, null, 2), '.json');

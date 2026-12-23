@@ -16,6 +16,14 @@ const windowsRPA = {
   // Click an element identified by selector (AutomationId, Name, or ClassName)
   // Returns element info; actual click depends on element pattern availability
   click(selector) {
+    selector = selector || {};
+    // Selector values are passed through the environment, never interpolated
+    // into the PowerShell source, so quotes cannot break out of the script.
+    const values = {
+      automationId: String(selector.automationId == null ? '' : selector.automationId),
+      name: String(selector.name == null ? '' : selector.name),
+      className: String(selector.className == null ? '' : selector.className),
+    };
     return new Promise((resolve) => {
       const psScript = `
 $ErrorActionPreference = 'Stop'
@@ -23,23 +31,23 @@ Add-Type -AssemblyName 'UIAutomationClient, Version=3.0.0.0, Culture=neutral, Pu
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 # Default result
 $result = 'not-found'
+$selAutoId = [string]$env:QS_AUTOMATION_ID
+$selName = [string]$env:QS_NAME
+$selClass = [string]$env:QS_CLASS_NAME
 # Try by AutomationId first
-$cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '${
-        selector.automationId || ''
-      }')
-$elem = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+$elem = $null
+if ($selAutoId) {
+    $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $selAutoId)
+    $elem = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+}
 # If not found by AutomationId, try by Name
-if ($elem -eq $null) {
-    $cond2 = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, '${
-        selector.name || ''
-      }')
+if ($elem -eq $null -and $selName) {
+    $cond2 = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $selName)
     $elem = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond2)
 }
 # If not found by Name, try by ClassName
-if ($elem -eq $null) {
-    $cond3 = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, '${
-        selector.className || ''
-      }')
+if ($elem -eq $null -and $selClass) {
+    $cond3 = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, $selClass)
     $elem = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond3)
 }
 if ($elem -ne $null) {
@@ -56,15 +64,22 @@ if ($elem -ne $null) {
 } else {
     # Build not-found message without JSON.stringify
     $notFound = 'not-found:selector'
-    if ($selector.automationId) { $notFound = $notFound + ':automationId=' + $selector.automationId }
-    if ($selector.name) { $notFound = $notFound + ':name=' + $selector.name }
-    if ($selector.className) { $notFound = $notFound + ':className=' + $selector.className }
+    if ($selAutoId) { $notFound = $notFound + ':automationId=' + $selAutoId }
+    if ($selName) { $notFound = $notFound + ':name=' + $selName }
+    if ($selClass) { $notFound = $notFound + ':className=' + $selClass }
     $result = $notFound
 }
 Write-Output $result
 `;
       const powershell = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
-        { detached: false });
+        {
+          detached: false,
+          env: Object.assign({}, process.env, {
+            QS_AUTOMATION_ID: values.automationId,
+            QS_NAME: values.name,
+            QS_CLASS_NAME: values.className,
+          }),
+        });
       let output = '';
       powershell.stdout.on('data', (data) => { output += data.toString(); });
       powershell.stderr.on('data', (data) => { output += data.toString(); });

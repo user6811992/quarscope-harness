@@ -12,7 +12,7 @@ function fingerprint() {
     cwdWritable: (() => { try { require('fs').accessSync(process.cwd(), require('fs').constants.W_OK); return true; } catch (e) { return false; } })(),
     cores: os.cpus().length,
     ramGB: +(os.totalmem() / 1024 ** 3).toFixed(1),
-    offline: process.env.QUARSCOPE_OFFLINE === 'true',
+    offline: require('./core/config').isOffline(),
   };
   return fp;
 }

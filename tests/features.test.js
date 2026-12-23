@@ -197,7 +197,7 @@ test('the active chat survives a reload', () => {
 
 test('destructive tools prompt for approval in the web UI', () => {
   const src = read('src/index.js');
-  assert.match(src, /approvalHandler: \(toolName, toolArgs\) => requestApproval\(/);
+  assert.match(src, /approvalHandler: \(toolName, toolArgs, meta\) => requestApproval\(sid, toolName, toolArgs, writeEvent, meta\)/);
   assert.match(src, /type: 'approval_request'/);
   assert.match(src, /\/api\/approve/);
   assert.match(src, /p\.resolve\(!!parsed\.allow\)/);

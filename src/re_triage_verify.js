@@ -107,9 +107,14 @@ function verifyEvidence(evidencePath, opts = {}) {
       const actual = {};
       for (const algo of ['md5', 'sha1', 'sha256']) actual[algo] = digest(algo, buf);
       const expected = (evidence.input && evidence.input.hashes) || {};
-      const mismatches = Object.keys(actual).filter((algo) => expected[algo] && !sameHash(actual[algo], expected[algo]));
-      add('input-hashes', mismatches.length === 0,
-        mismatches.length ? 'mismatch: ' + mismatches.join(', ') : 'MD5, SHA-1, SHA-256 match',
+      // Compare every algorithm the evidence is supposed to carry: an absent
+      // expected hash is not a pass.
+      const algos = ['md5', 'sha1', 'sha256'];
+      const missing = algos.filter((algo) => !expected[algo]);
+      const mismatches = algos.filter((algo) => expected[algo] && !sameHash(actual[algo], expected[algo]));
+      const inputOk = mismatches.length === 0 && missing.length === 0;
+      add('input-hashes', inputOk,
+        inputOk ? 'MD5, SHA-1, SHA-256 match' : (mismatches.length ? 'mismatch: ' + mismatches.join(', ') : 'evidence is missing ' + missing.join(', ')),
         { expected, actual });
     } catch (e) {
       add('input-hashes', false, String((e && e.message) || e));

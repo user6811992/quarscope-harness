@@ -12,7 +12,9 @@ function walk(dir, files, depth) {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return files; }
   for (const e of entries) {
+    if (e.isSymbolicLink()) continue;
     if (['node_modules', '.git', 'dist', 'build', 'coverage'].includes(e.name)) continue;
+    if (files.length >= 2000) return files;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, files, (depth || 0) + 1);
     else if (/\.(js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|rb|php)$/i.test(e.name)) files.push(p);
@@ -55,20 +57,31 @@ async function candidates(root) {
 function verify(cands) {
   const confirmed = [];
   const dropped = [];
+  // Read and split each file once: re-reading per candidate was O(candidates x file).
+  const fileCache = new Map();
+  const load = (file) => {
+    if (fileCache.has(file)) return fileCache.get(file);
+    let entry;
+    try { const text = fs.readFileSync(file, 'utf8'); entry = { lines: text.split(/\r?\n/), text }; }
+    catch (e) { entry = { error: true }; }
+    fileCache.set(file, entry);
+    return entry;
+  };
+  let secretRules = null;
+  let scanRules = null;
   for (const c of cands) {
-    let text = '';
-    try { text = fs.readFileSync(c.file, 'utf8'); } catch (e) { dropped.push(Object.assign({ reason: 'file_unreadable' }, c)); continue; }
-    const lines = text.split(/\r?\n/);
-    const lineText = lines[(c.line || 1) - 1] || '';
+    const entry = load(c.file);
+    if (entry.error) { dropped.push(Object.assign({ reason: 'file_unreadable' }, c)); continue; }
+    const lineText = entry.lines[(c.line || 1) - 1] || '';
     const hay = c.kind === 'secret' ? c.excerpt : lineText;
     let rule = null;
     try {
       if (c.kind === 'secret') {
-        const { PATTERNS } = require('./secret_verify');
-        rule = PATTERNS.find((p) => 'secret/' + p.id === c.ruleId);
+        if (!secretRules) secretRules = require('./secret_verify').PATTERNS;
+        rule = secretRules.find((p) => 'secret/' + p.id === c.ruleId);
       } else {
-        const { RULES } = require('./skill_scan');
-        rule = RULES.find((r) => r.id === c.ruleId);
+        if (!scanRules) scanRules = require('./skill_scan').RULES;
+        rule = scanRules.find((r) => r.id === c.ruleId);
       }
     } catch (e) { rule = null; }
     if (!rule && c.kind === 'code') {
@@ -79,7 +92,7 @@ function verify(cands) {
     }
     if (!rule) { dropped.push(Object.assign({ reason: 'rule_not_found' }, c)); continue; }
     const re = new RegExp(rule.re.source, rule.re.flags.includes('g') ? rule.re.flags : rule.re.flags + 'g');
-    const target = c.kind === 'secret' ? text : lineText;
+    const target = c.kind === 'secret' ? entry.text : lineText;
     if (re.test(target)) confirmed.push(Object.assign({ verified: true }, c));
     else dropped.push(Object.assign({ reason: 'not_reproducible' }, c));
   }

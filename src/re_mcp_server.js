@@ -137,7 +137,7 @@ async function callTool(name, args, profile, opts) {
       case 're_case_verify': return reCases.verifyCase(args.caseId);
       case 're_case_create': return reCases.createCase(args);
       case 're_case_add': return reCases.addArtifact(args.caseId, args.path, Object.assign({}, args, { allowedRoots: roots }));
-      case 're_case_triage': return reCases.triageCase(args.caseId, { force: args.force === true });
+      case 're_case_triage': return reCases.triageCaseAsync(args.caseId, { force: args.force === true });
       case 're_case_build_report': {
         const r = reCases.buildReport(args.caseId);
         if (!r.ok) return r;
@@ -339,8 +339,16 @@ function createHttpHandler(opts) {
 
 function startHttp(port, host, opts) {
   const http = require('http');
-  const handler = createHttpHandler(opts);
+  const bindHost = host || '127.0.0.1';
   const expected = () => (opts && opts.token) || process.env.QUARSCOPE_TOKEN || process.env.LOCALAI_TOKEN || '';
+  // Binding beyond loopback without a token exposes the MCP tool surface to
+  // the LAN (same rule as the web server and OpenAI proxy).
+  const loopbackBind = ['127.0.0.1', 'localhost', '::1'].includes(String(bindHost).toLowerCase());
+  if (!loopbackBind && !expected() && process.env.QUARSCOPE_ALLOW_INSECURE_BIND !== '1') {
+    console.error('[quarscope] refusing to listen on ' + bindHost + ' without QUARSCOPE_TOKEN (set QUARSCOPE_ALLOW_INSECURE_BIND=1 to override)');
+    return null;
+  }
+  const handler = createHttpHandler(opts);
   const server = http.createServer((req, res) => {
     if (!require('./http_utils').hostAllowed(req, host) || !require('./http_utils').originMatchesHost(req)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -357,9 +365,9 @@ function startHttp(port, host, opts) {
     handler(req, res).catch((e) => { try { if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: String((e && e.message) || e) } })); } else res.end(); } catch (_) {} });
   });
   const listenPort = (port === 0 || (Number.isFinite(Number(port)) && Number(port) > 0)) ? Number(port) : 3020;
-  server.listen(listenPort, host || '127.0.0.1', () => {
+  server.listen(listenPort, bindHost, () => {
     const actual = (server.address() && server.address().port) || listenPort;
-    if (process.env.QUARSCOPE_RE_MCP_QUIET !== '1') console.error('QuarScope RE MCP server at http://' + (host || '127.0.0.1') + ':' + actual + '/mcp (' + normalizeProfile(opts && opts.profile) + ')');
+    if (process.env.QUARSCOPE_RE_MCP_QUIET !== '1') console.error('QuarScope RE MCP server at http://' + bindHost + ':' + actual + '/mcp (' + normalizeProfile(opts && opts.profile) + ')');
   });
   return server;
 }

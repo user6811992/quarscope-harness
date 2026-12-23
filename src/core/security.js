@@ -286,6 +286,27 @@ function copyFileInside(src, roots, dest) {
   }
 }
 
+function mkdirInside(dir, roots) {
+  const abs = path.resolve(String(dir));
+  let cur = abs;
+  const missing = [];
+  while (!fs.existsSync(cur)) {
+    missing.unshift(cur);
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  if (!insideRoots(realpathLoose(cur), roots)) throw new Error('path is outside the allowed roots: ' + dir);
+  for (const d of missing) {
+    fs.mkdirSync(d);
+    if (!insideRoots(realpathLoose(d), roots)) {
+      try { fs.rmdirSync(d); } catch (e) {}
+      throw new Error('path is outside the allowed roots: ' + dir);
+    }
+  }
+  return realpathLoose(abs);
+}
+
 function isDangerousCmd(cmd) {
   if (typeof cmd !== 'string') return true;
   const bad = [
@@ -309,4 +330,4 @@ function isDangerousCmd(cmd) {
   return bad.some((r) => r.test(cmd));
 }
 
-module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified, insideRoots, openVerifiedInside, readFileInside, writeFileInside, copyFileInside };
+module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified, insideRoots, openVerifiedInside, readFileInside, writeFileInside, copyFileInside, mkdirInside };

@@ -147,7 +147,7 @@ function pinnedRequest(u, address, opts) {
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', reject);
-    req.end();
+    req.end(opts.body != null ? Buffer.from(String(opts.body)) : undefined);
   });
 }
 
@@ -157,10 +157,10 @@ function pinnedRequest(u, address, opts) {
 async function requestPublic(raw, opts) {
   opts = opts || {};
   if (opts.allowPrivate || process.env.QUARSCOPE_ALLOW_PRIVATE_URLS === 'true') {
-    const r = await fetch(String(raw), { redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs || 10000), headers: opts.headers || {} });
+    const r = await fetch(String(raw), { method: opts.method || 'GET', body: opts.body, redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs || 10000), headers: opts.headers || {} });
     const headers = {};
     r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-    return { status: r.status, headers, text: await r.text(), url: String(raw) };
+    return { status: r.status, headers, text: (await require('./http_utils').readCapped(r, opts.maxBytes || 2 * 1024 * 1024)) || '', url: String(raw) };
   }
   const u = await assertPublicHttpUrl(raw);
   const hostname = u.hostname.replace(/^\[|\]$/g, '');

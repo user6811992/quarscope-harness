@@ -4,6 +4,7 @@
 // { name, description, url?, license?, tags? }.
 const fs = require('fs');
 const path = require('path');
+const security = require('./core/security');
 const { DATA_DIR } = require('./core/config');
 const ssrfGuard = require('./ssrf_guard');
 
@@ -53,20 +54,33 @@ async function fetchCatalog(url) {
   return { url: url || DEFAULT_CATALOG_URL, count: items.length, skills: items };
 }
 
+// Skill names become directory names: keep a strict charset and never let the
+// result be `.` or `..`.
+function safeSkillName(name) {
+  let s = String(name == null ? '' : name).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64);
+  if (s === '.' || s === '..') s = s.replace(/\./g, '_');
+  return s || null;
+}
+
 // Import a single skill from a URL into the default skills pack.
 async function importSkill(url, name) {
-  const text = await new Promise((resolve, reject) => {
-    const lib = /^https:/.test(url) ? https : http;
-    const req = lib.get(url, { headers: { 'User-Agent': 'quarscope-skills-catalog' } }, (res) => {
-      let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve(d));
-    });
-    req.on('error', reject);
-    req.setTimeout(20000, () => { req.destroy(); reject(new Error('timeout')); });
+  const res = await ssrfGuard.requestPublic(String(url || ''), {
+    timeoutMs: 20000,
+    maxBytes: 2 * 1024 * 1024,
+    headers: { 'User-Agent': 'quarscope-skills-catalog' },
   });
-  const dir = path.join(DATA_DIR, 'imported-skills', name || ('skill-' + Date.now()));
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), text);
-  return { ok: true, dir, bytes: text.length };
+  if (res.status >= 400) throw new Error('HTTP ' + res.status);
+  const text = res.text;
+  const id = safeSkillName(name || ('skill-' + Date.now()));
+  if (!id) throw new Error('invalid skill name');
+  const base = path.join(DATA_DIR, 'imported-skills');
+  const dir = path.join(base, id);
+  const realBase = security.realpathLoose(base);
+  const realDir = security.realpathLoose(dir);
+  if (!security.isInside(realBase, realDir)) throw new Error('skill path escapes the imported-skills directory');
+  fs.mkdirSync(realDir, { recursive: true });
+  security.writeFileInside(path.join(realDir, 'SKILL.md'), [realBase], text, 'utf8');
+  return { ok: true, name: id, dir: realDir, bytes: text.length };
 }
 
 module.exports = { DEFAULT_CATALOG_URL, fetchJson, normalizeCatalog, fetchCatalog, loadCatalog, saveCatalog, importSkill, catalogPath };

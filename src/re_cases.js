@@ -814,6 +814,12 @@ function withIntegrity(markdown, report) {
   return { markdown: text, reportSha256 };
 }
 
+function stableJson(v) {
+  if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stableJson(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+
 function buildReport(id) {
   const dir = caseDir(id);
   const manifest = loadCase(id);
@@ -828,6 +834,9 @@ function buildReport(id) {
   manifest.report = {
     markdown: 'report.md', json: 'report.json', reportSha256, generatedAt: report.generatedAt,
     verdict: report.verdict.label, score: report.verdict.score,
+    // Binds the JSON export to what verify() reads; report.md alone is not
+    // enough because the UI/export consume report.json.
+    reportJsonSha256: sha256(stableJson(report)),
   };
   manifest.reportStale = false;
   const triagedCount = report.artifacts.filter((a) => a.status === 'triaged').length;
@@ -972,6 +981,17 @@ function verifyCase(id) {
       const rj = JSON.parse(fs.readFileSync(reportJsonPath, 'utf8'));
       const jsonOk = rj.reportSha256 === expected;
       add('report-json-hash', jsonOk, jsonOk ? 'report.json matches manifest hash' : 'report.json reportSha256 differs');
+      // report.json content, not just its self-declared hash, must match the manifest.
+      if (manifest.report.reportJsonSha256) {
+        const contentOk = sha256(stableJson(rj)) === manifest.report.reportJsonSha256;
+        add('report-json-content', contentOk, contentOk ? 'report.json content matches manifest digest' : 'report.json content differs from manifest digest');
+      } else {
+        add('report-json-content', false, 'manifest has no report.json digest (rebuild the report)');
+      }
+      if (manifest.report.verdict) {
+        const verdictOk = !!(rj.verdict && rj.verdict.label === manifest.report.verdict && (manifest.report.score == null || rj.verdict.score === manifest.report.score));
+        add('report-json-verdict', verdictOk, verdictOk ? 'report.json verdict matches manifest' : 'report.json verdict/score differs from manifest');
+      }
       const labels = new Set((rj.citations || []).map((c) => c.label));
       const ledgerIds = new Set((rj.ledger || []).map((l) => l.id));
       const findingList = Array.isArray(rj.findings) ? rj.findings : [];

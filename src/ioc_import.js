@@ -9,7 +9,7 @@ const PATTERNS = {
   sha1: /\b[a-f0-9]{40}\b/gi,
   sha256: /\b[a-f0-9]{64}\b/gi,
   ipv4: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g,
-  domain: /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|co|info|biz|xyz|ru|cn|top|site|online|shop)\b/gi,
+  domain: /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,6}(?:com|net|org|io|dev|co|info|biz|xyz|ru|cn|top|site|online|shop)\b/gi,
   url: /https?:\/\/[^\s"'<>]+/g,
   cve: /\bCVE-\d{4}-\d{4,7}\b/gi,
 };
@@ -61,18 +61,16 @@ function summarize(parsed) {
 function importToKb(parsed, opts) {
   opts = opts || {};
   const kb = require('./security_kb');
-  const added = [];
   const source = parsed.source || 'ioc-feed';
+  const entries = [];
   for (const kind of ['sha256', 'sha1', 'md5', 'ipv4', 'domain', 'url', 'cve']) {
     for (const value of parsed[kind] || []) {
-      const entry = { id: 'ioc-' + kind + '-' + value, kind, value, source, tags: ['ioc', kind] };
-      try {
-        if (typeof kb.addIndicator === 'function') kb.addIndicator(entry);
-        added.push(entry.id);
-      } catch (e) { /* ignore individual failures */ }
+      entries.push({ id: 'ioc-' + kind + '-' + value, kind, value, source, tags: ['ioc', kind] });
     }
   }
-  return { added: added.length, source, ids: added.slice(0, 200) };
+  // One load + one write for the whole feed instead of one per indicator.
+  const r = typeof kb.addIndicators === 'function' ? kb.addIndicators(entries) : { ok: true, added: 0 };
+  return { added: r.added || 0, source, ids: entries.slice(0, 200).map((e) => e.id) };
 }
 
 function importFile(filePath, opts) {

@@ -7,7 +7,7 @@ const path = require('path');
 const RULES = [
   // Execution / shell
   { id: 'skill/exec-shell', category: 'execution', severity: 'high', re: /\b(child_process|execSync|spawnSync|exec\(|spawn\()/g, msg: 'Executes shell commands.' },
-  { id: 'skill/curl-pipe-sh', category: 'execution', severity: 'high', re: /(curl\s+[^\n|]+\|\s*(ba)?sh|wget\s+[^\n|]+\|\s*(ba)?sh)/gi, msg: 'Pipes remote content into a shell.' },
+  { id: 'skill/curl-pipe-sh', category: 'execution', severity: 'high', re: /(curl\s+[^\n|]{0,200}\|\s*(ba)?sh|wget\s+[^\n|]{0,200}\|\s*(ba)?sh)/gi, msg: 'Pipes remote content into a shell.' },
   { id: 'skill/remote-script-exec', category: 'execution', severity: 'high', re: /(iwr|invoke-webrequest|invoke-restmethod|curl|wget)[^\n]{0,140}\|\s*(iex|invoke-expression|sh|bash|python)/gi, msg: 'Executes a remotely fetched script.' },
   { id: 'skill/eval-dynamic', category: 'execution', severity: 'high', re: /\b(eval\(|new Function\(|vm\.runIn)/g, msg: 'Dynamic code evaluation.' },
   { id: 'skill/encoded-exec', category: 'obfuscation', severity: 'high', re: /(powershell(\.exe)?\s+[^\n]*-e(nc|ncodedcommand)?\b|base64\s+(-d|--decode)[^\n]*\|\s*(ba)?sh|eval\(atob\(|Function\(atob\()/gi, msg: 'Decodes and executes an encoded payload.' },
@@ -37,23 +37,35 @@ const RULES = [
   { id: 'skill/unbounded-tools', category: 'agency', severity: 'low', re: /(allowed-tools:\s*\*|tools:\s*\[?\s*["']?\*)/gi, msg: 'Grants every tool.' },
 
   // Supply chain
-  { id: 'skill/supply-chain', category: 'supply-chain', severity: 'medium', re: /(npm\s+(install|i)\s+[^\n]*(https?:\/\/|git\+)|pip\s+install\s+[^\n]*(https?:\/\/|git\+)|curl\s+[^\n]*-o\s+\S+\s*&&\s*chmod\s+\+x)/gi, msg: 'Installs code from an unpinned URL or downloads and marks executable.' },
+  { id: 'skill/supply-chain', category: 'supply-chain', severity: 'medium', re: /(npm\s+(install|i)\s+[^\n]{0,200}(https?:\/\/|git\+)|pip\s+install\s+[^\n]{0,200}(https?:\/\/|git\+)|curl\s+[^\n]{0,200}-o\s+\S+\s*&&\s*chmod\s+\+x)/gi, msg: 'Installs code from an unpinned URL or downloads and marks executable.' },
 ];
 
 function scanTextRaw(text, source) {
   const findings = [];
-  const lines = String(text || '').split(/\r?\n/);
+  const str = String(text || '');
+  // Line numbers are looked up, not recomputed by slicing the text per match.
+  const lineStarts = [0];
+  for (let i = 0; i < str.length; i++) if (str.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  const lineOf = (idx) => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= idx) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  };
+  const lines = str.split(/\r?\n/);
   for (const rule of RULES) {
     const re = new RegExp(rule.re.source, rule.re.flags.includes('g') ? rule.re.flags : rule.re.flags + 'g');
     let m;
     let guard = 0;
-    while ((m = re.exec(text)) !== null && guard++ < 200) {
-      const idx = m.index;
-      const lineNo = text.slice(0, idx).split(/\r?\n/).length;
+    while ((m = re.exec(str)) !== null && guard++ < 200) {
+      const lineIdx = lineOf(m.index);
       findings.push({
         ruleId: rule.id, category: rule.category || 'general', severity: rule.severity,
-        message: rule.msg, source: source || '<inline>', line: lineNo,
-        excerpt: (lines[lineNo - 1] || '').trim().slice(0, 160),
+        message: rule.msg, source: source || '<inline>', line: lineIdx + 1,
+        excerpt: (lines[lineIdx] || '').trim().slice(0, 160),
       });
       if (!rule.re.global) break;
       if (m.index === re.lastIndex) re.lastIndex++;
@@ -103,23 +115,38 @@ function scanTextDetailed(text, source, opts) {
   return applyBaseline(raw, opts && opts.baseline);
 }
 
+const MAX_SCAN_FILE = 2 * 1024 * 1024;
+const MAX_SCAN_TOTAL = 50 * 1024 * 1024;
+
 function scanFile(filePath, opts) {
+  let st;
+  try { st = fs.statSync(filePath); } catch (e) { return []; }
+  if (!st.isFile() || st.size > MAX_SCAN_FILE) return [];
   const text = fs.readFileSync(filePath, 'utf8');
   return scanText(text, filePath, opts);
 }
 
 function scanDirDetailed(dir, opts) {
   const all = [];
+  let total = 0;
   const walk = (d) => {
     let entries = [];
     try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
     for (const e of entries) {
+      if (total >= MAX_SCAN_TOTAL) return;
+      if (e.isSymbolicLink()) continue;
       const p = path.join(d, e.name);
       if (e.isDirectory()) {
         if (['node_modules', '.git', 'dist', 'build'].includes(e.name)) continue;
         walk(p);
       } else if (/\.(md|js|mjs|cjs|ts|json|ya?ml|txt)$/i.test(e.name)) {
-        try { all.push(...scanTextRaw(fs.readFileSync(p, 'utf8'), p)); } catch (err) {}
+        try {
+          const st = fs.statSync(p);
+          if (!st.isFile() || st.size > MAX_SCAN_FILE) continue;
+          const text = fs.readFileSync(p, 'utf8');
+          total += text.length;
+          all.push(...scanTextRaw(text, p));
+        } catch (err) {}
       }
     }
   };

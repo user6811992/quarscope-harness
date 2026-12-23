@@ -2,8 +2,21 @@
 // Language Server Protocol client: spawn language servers, JSON-RPC over stdio.
 const { spawn } = require('child_process');
 const path = require('path');
+const { pathToFileURL, fileURLToPath } = require('url');
+const security = require('./core/security');
 
 const servers = new Map(); // language -> { proc, buffer, pending, nextId, rootUri }
+
+// Language servers are untrusted code: inherit only process-essential
+// variables, never the harness's own credentials.
+const ENV_ALLOW = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'NUMBER_OF_PROCESSORS', 'OS', 'LANG', 'LC_ALL', 'SHELL', 'TERM', 'PWD']);
+function serverEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (ENV_ALLOW.has(k.toUpperCase())) env[k] = v;
+  }
+  return env;
+}
 
 const LANGUAGE_SERVERS = {
   typescript: { cmd: 'typescript-language-server', args: ['--stdio'], install: 'npm i -g typescript-language-server typescript' },
@@ -13,14 +26,15 @@ const LANGUAGE_SERVERS = {
   rust: { cmd: 'rust-analyzer', args: [], install: 'rustup component add rust-analyzer' },
 };
 
-function rootUri(root) { return 'file://' + path.resolve(root).replace(/\\/g, '/'); }
+function fileUri(file) { return pathToFileURL(path.resolve(file)).href; }
+function rootUri(root) { return fileUri(root); }
 
 function start(language, root) {
   const spec = LANGUAGE_SERVERS[language];
   if (!spec) return { ok: false, error: 'unknown language: ' + language };
   if (servers.has(language)) return { ok: true, note: 'already running', language };
   let proc;
-  try { proc = spawn(spec.cmd, spec.args, { stdio: ['pipe', 'pipe', 'pipe'], cwd: root || process.cwd() }); }
+  try { proc = spawn(spec.cmd, spec.args, { stdio: ['pipe', 'pipe', 'pipe'], cwd: root || process.cwd(), env: serverEnv() }); }
   catch (e) { return { ok: false, error: 'spawn failed: ' + e.message, install: spec.install }; }
   const state = { proc, buffer: '', pending: new Map(), nextId: 1, rootUri: rootUri(root || process.cwd()), language, diagnostics: new Map() };
   proc.stdout.on('data', (d) => {
@@ -100,21 +114,21 @@ function allDiagnostics(language) { const state = servers.get(language); if (!st
 
 // High-level helpers
 async function hover(language, file, line, character) {
-  const uri = 'file://' + path.resolve(file).replace(/\\/g, '/');
+  const uri = fileUri(file);
   return request(language, 'textDocument/hover', { textDocument: { uri }, position: { line: line - 1, character: character - 1 } });
 }
 async function definition(language, file, line, character) {
-  const uri = 'file://' + path.resolve(file).replace(/\\/g, '/');
+  const uri = fileUri(file);
   return request(language, 'textDocument/definition', { textDocument: { uri }, position: { line: line - 1, character: character - 1 } });
 }
 async function completions(language, file, line, character) {
-  const uri = 'file://' + path.resolve(file).replace(/\\/g, '/');
+  const uri = fileUri(file);
   return request(language, 'textDocument/completion', { textDocument: { uri }, position: { line: line - 1, character: character - 1 } });
 }
 function openDocument(language, file) {
   const state = servers.get(language);
   if (!state) return { ok: false, error: 'server not running' };
-  const uri = 'file://' + path.resolve(file).replace(/\\/g, '/');
+  const uri = fileUri(file);
   let text = '';
   try { text = require('fs').readFileSync(file, 'utf8'); } catch (e) { return { ok: false, error: String(e.message || e) }; }
   sendNotification(state, 'textDocument/didOpen', { textDocument: { uri, languageId: language, version: 1, text } });
@@ -123,7 +137,7 @@ function openDocument(language, file) {
 
 // Request a workspace rename; returns the WorkspaceEdit without applying it.
 async function rename(language, file, line, character, newName) {
-  const uri = 'file://' + path.resolve(file).replace(/\\/g, '/');
+  const uri = fileUri(file);
   return request(language, 'textDocument/rename', {
     textDocument: { uri },
     position: { line: line - 1, character: character - 1 },
@@ -131,32 +145,60 @@ async function rename(language, file, line, character, newName) {
   });
 }
 
+// Only local file: URIs map to paths; anything else (other schemes, a remote
+// file host) is rejected instead of being turned into a path.
 function uriToPath(uri) {
-  try {
-    let p = decodeURIComponent(String(uri).replace(/^file:\/\//, ''));
-    if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
-    return p;
-  } catch (e) { return uri; }
+  let u;
+  try { u = new URL(String(uri)); } catch (e) { return null; }
+  if (u.protocol !== 'file:') return null;
+  if (u.host && u.host !== 'localhost') return null;
+  try { return fileURLToPath(u); } catch (e) { return null; }
+}
+
+function workspaceRoots() {
+  const roots = [];
+  for (const state of servers.values()) {
+    const p = uriToPath(state.rootUri);
+    if (p) roots.push(p);
+  }
+  return roots;
+}
+
+function isContained(file, roots) {
+  const real = security.realpathLoose(file);
+  return roots.some((r) => security.isInside(security.realpathLoose(r), real));
 }
 
 /**
  * Apply a WorkspaceEdit ({ changes: { uri: [TextEdit] } }) to disk.
  * Edits within a file are applied bottom-up so offsets stay valid.
  * `dryRun: true` returns the would-be contents without writing.
+ * When a workspace root is known (a running language server, or opts.root /
+ * opts.roots), only files inside it are read or written.
  */
 function applyWorkspaceEdit(edit, opts) {
   opts = opts || {};
   const fs = require('fs');
   const changes = (edit && edit.changes) || {};
+  const roots = [];
+  for (const r of [].concat(opts.roots || [], opts.root ? [opts.root] : [])) {
+    if (r) roots.push(path.resolve(String(r)));
+  }
+  for (const r of workspaceRoots()) roots.push(r);
   const touched = [];
   for (const [uri, edits] of Object.entries(changes)) {
     const file = uriToPath(uri);
+    if (!file) { touched.push({ file: String(uri), error: 'not a local file:// URI' }); continue; }
+    if (roots.length && !isContained(file, roots)) { touched.push({ file, error: 'outside the workspace root' }); continue; }
     let text;
-    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { touched.push({ file, error: String(e.message || e) }); continue; }
+    try { text = roots.length ? security.readFileInside(file, roots, 'utf8') : fs.readFileSync(file, 'utf8'); }
+    catch (e) { touched.push({ file, error: String(e.message || e) }); continue; }
     const lines = text.split(/\r?\n/);
-    const sorted = edits.slice().sort((a, b) => (b.range.start.line - a.range.start.line) || (b.range.start.character - a.range.start.character));
+    const list = (Array.isArray(edits) ? edits : []).filter((e) => e && e.range && e.range.start && e.range.end);
+    const sorted = list.slice().sort((a, b) => (b.range.start.line - a.range.start.line) || (b.range.start.character - a.range.start.character));
     for (const e of sorted) {
       const s = e.range.start; const en = e.range.end;
+      if (s.line < 0 || en.line < 0 || s.line > lines.length || en.line > lines.length) continue;
       if (s.line === en.line) {
         const line = lines[s.line] || '';
         lines[s.line] = line.slice(0, s.character) + e.newText + line.slice(en.character);
@@ -168,8 +210,13 @@ function applyWorkspaceEdit(edit, opts) {
       }
     }
     const next = lines.join('\n');
-    if (!opts.dryRun) fs.writeFileSync(file, next, 'utf8');
-    touched.push({ file, edits: edits.length, bytes: next.length });
+    try {
+      if (!opts.dryRun) {
+        if (roots.length) security.writeFileInside(file, roots, next, 'utf8');
+        else fs.writeFileSync(file, next, 'utf8');
+      }
+    } catch (e) { touched.push({ file, error: String(e.message || e) }); continue; }
+    touched.push({ file, edits: list.length, bytes: next.length });
   }
   return { ok: true, dryRun: Boolean(opts.dryRun), files: touched };
 }

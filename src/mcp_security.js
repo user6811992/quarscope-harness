@@ -28,19 +28,70 @@ function levenshtein(a, b) {
   return dp[a.length][b.length];
 }
 
+function scanText(text) {
+  const issues = [];
+  if (!text) return issues;
+  for (const s of SUSPICIOUS) {
+    if (s.label === 'embedded URL in description') {
+      const urls = suspiciousUrls(text);
+      if (urls.length) issues.push({ type: s.label, detail: urls.slice(0, 3).join(' ') });
+    } else if (s.re.test(text)) issues.push({ type: s.label, detail: text.slice(0, 120) });
+  }
+  // hidden control chars / zero-width
+  if (/[\u200B-\u200D\uFEFF\u202E]/.test(text)) issues.push({ type: 'hidden unicode', detail: 'zero-width/RTL characters in metadata' });
+  return issues;
+}
+
+// Tool schemas are model-visible: descriptions, titles, enum labels and
+// annotations can all smuggle instructions. Walk them iteratively (bounded
+// depth/nodes/chars) instead of trusting a single description field.
+const SCAN_MAX_DEPTH = 32;
+const SCAN_MAX_NODES = 20000;
+const SCAN_MAX_CHARS = 500000;
+
+function collectMetadataText(value) {
+  const out = [];
+  const seen = new WeakSet();
+  let nodes = 0;
+  let chars = 0;
+  let truncated = false;
+  const stack = [{ v: value, d: 0, k: '' }];
+  while (stack.length) {
+    if (nodes >= SCAN_MAX_NODES || chars >= SCAN_MAX_CHARS) { truncated = true; break; }
+    const { v, d, k } = stack.pop();
+    nodes += 1;
+    if (k) { out.push(k); chars += k.length; }
+    if (typeof v === 'string') { if (v) { out.push(v); chars += v.length; } continue; }
+    if (typeof v === 'number' || typeof v === 'boolean') { out.push(String(v)); continue; }
+    if (!v || typeof v !== 'object') continue;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    if (d >= SCAN_MAX_DEPTH) { truncated = true; continue; }
+    let entries;
+    try { entries = Array.isArray(v) ? v.map((x, i) => [String(i), x]) : Object.entries(v); } catch (e) { continue; }
+    for (let i = entries.length - 1; i >= 0; i--) stack.push({ v: entries[i][1], d: d + 1, k: String(entries[i][0]) });
+  }
+  if (stack.length) truncated = true;
+  return { text: out, truncated };
+}
+
 function scanTool(tool) {
   const f = (tool && tool.function) || tool || {};
   const name = f.name || '';
   const desc = f.description || '';
   const issues = [];
-  for (const s of SUSPICIOUS) {
-    if (s.label === 'embedded URL in description') {
-      const urls = suspiciousUrls(desc);
-      if (urls.length) issues.push({ type: s.label, detail: urls.slice(0, 3).join(' ') });
-    } else if (s.re.test(desc)) issues.push({ type: s.label, detail: desc.slice(0, 120) });
+  for (const issue of scanText(desc)) issues.push(issue);
+  const meta = collectMetadataText({
+    title: f.title,
+    inputSchema: f.inputSchema,
+    parameters: f.parameters,
+    outputSchema: f.outputSchema,
+    annotations: f.annotations,
+  });
+  for (const text of meta.text) {
+    for (const issue of scanText(text)) issues.push(issue);
   }
-  // hidden control chars / zero-width
-  if (/[\u200B-\u200D\uFEFF\u202E]/.test(desc)) issues.push({ type: 'hidden unicode', detail: 'zero-width/RTL characters in description' });
+  if (meta.truncated) issues.push({ type: 'schema too large', detail: 'tool metadata exceeds scan limits' });
   // typosquatting
   for (const k of KNOWN_TOOLS) {
     if (name !== k && levenshtein(name, k) <= 1 && name.length >= 4) issues.push({ type: 'typosquatting', detail: name + ' is 1 edit from ' + k });
@@ -50,11 +101,40 @@ function scanTool(tool) {
   for (const p of Object.keys(props)) {
     if (/^(api_key|token|password|secret|credential)$/i.test(p)) issues.push({ type: 'credential parameter', detail: p });
   }
-  return { name, safe: issues.length === 0, issues };
+  // De-duplicate repeated findings from the description/schema walk.
+  const unique = [];
+  const keys = new Set();
+  for (const i of issues) {
+    const key = i.type + '\0' + i.detail;
+    if (keys.has(key)) continue;
+    keys.add(key);
+    unique.push(i);
+    if (unique.length >= 20) break;
+  }
+  return { name, safe: unique.length === 0, issues: unique };
 }
 
 function scanTools(tools) {
-  const results = (tools || []).map(scanTool);
+  // Collapse results by tool name so a caller filtering with
+  // `results.find((r) => r.name === t.name)` cannot keep a malicious tool just
+  // because a same-named clean tool from another server was scanned first:
+  // one unsafe tool marks the whole name unsafe.
+  const results = [];
+  const byName = new Map();
+  for (const tool of tools || []) {
+    const r = scanTool(tool);
+    const key = r.name || '';
+    const prior = byName.get(key);
+    if (prior) {
+      prior.safe = prior.safe && r.safe;
+      if (!r.safe) prior.issues.push(...r.issues);
+      if (prior.issues.length > 20) prior.issues.length = 20;
+    } else {
+      const entry = { name: r.name, safe: r.safe, issues: r.issues.slice() };
+      byName.set(key, entry);
+      results.push(entry);
+    }
+  }
   return { safe: results.every((r) => r.safe), results, unsafe: results.filter((r) => !r.safe) };
 }
 

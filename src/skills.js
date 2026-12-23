@@ -49,7 +49,7 @@ function catalog(projectRoot) {
     for (const ent of entries) {
       if (!ent.isDirectory() || !ID_RE.test(ent.name)) continue;
       const file = path.join(dir, ent.name, 'SKILL.md');
-      if (!fs.existsSync(file)) continue;
+      try { if (!fs.lstatSync(file).isFile()) continue; } catch (e) { continue; }
       try {
         const p = parse(fs.readFileSync(file, 'utf8'), ent.name);
         out.set(ent.name, { id: ent.name, name: p.name, description: p.description, when: p.when, file, body: p.body, source });

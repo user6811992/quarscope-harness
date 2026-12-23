@@ -11,6 +11,7 @@ function register(event, handler) {
 
 function verifySignature(payload, signature, secret) {
   if (!secret) return true;
+  if (typeof signature !== 'string' || !signature) return false;
   const hmac = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   const expected = 'sha256=' + hmac;
   if (signature.length !== expected.length) return false;
@@ -27,6 +28,9 @@ async function handle(event, payload, opts) {
     messages: [{ role: 'user', content: prompt }],
     projectRoot: opts.projectRoot || process.cwd(),
     autoApprove: opts.autoApprove === true,
+    // Webhook payloads are attacker-influenced: observation only unless the
+    // caller explicitly opts out or auto-approves.
+    readOnly: opts.readOnly !== undefined ? opts.readOnly : opts.autoApprove !== true,
     onEvent: opts.onEvent || (() => {}),
   });
   return { ok: true, event, summary: (r.final && r.final.final) || '', toolLog: r.toolLog || [] };

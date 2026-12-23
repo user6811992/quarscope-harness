@@ -59,6 +59,12 @@ function parsePackages(command) {
   if (npx) parseNpmLike(npx[1], out);
   const dlx = /(?:^|[\s;&|])(?:npm|pnpm|yarn)\s+(?:exec|dlx)\s+([^&|;]+)/i.exec(cmd);
   if (dlx) parseNpmLike(dlx[1], out);
+  // Packages can also be supplied by flag (npx --package=foo, npm exec -p foo).
+  if (/(?:^|[\s;&|])(?:npx|bunx|npm\s+exec|pnpm\s+dlx|yarn\s+dlx)\b/i.test(cmd)) {
+    const flagRe = /(?:--package[= ]|-p\s+)([^\s&|;]+)/gi;
+    let fm;
+    while ((fm = flagRe.exec(cmd))) parseNpmLike(fm[1], out);
+  }
   const pip = /(?:^|[\s;&|])(?:pip3?|uv\s+pip)\s+install\s+([^&|;]+)/i.exec(cmd);
   if (pip) {
     for (const tok of pip[1].split(/\s+/)) {

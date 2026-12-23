@@ -19,7 +19,10 @@ async function handle(event, opts) {
   const history = sessions.get(key) || [];
   const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: history.concat([{ role: 'user', content: msg.text }]), projectRoot: opts.projectRoot || projectRootPath(), autoApprove: false, onEvent: () => {} });
   const final = (r.final && r.final.final) || '';
-  sessions.set(key, history.concat([{ role: 'user', content: msg.text }, { role: 'assistant', content: final }]));
+  const MAX_HISTORY = 24;
+  sessions.set(key, history.concat([{ role: 'user', content: msg.text }, { role: 'assistant', content: final }]).slice(-MAX_HISTORY));
+  // Bound the number of live conversations too.
+  if (sessions.size > 500) { const oldest = sessions.keys().next().value; sessions.delete(oldest); }
   return { channel: msg.channel, user: msg.user, text: final, threadTs: msg.ts };
 }
 function reply(client, result) {

@@ -301,6 +301,10 @@ function runPython(code, opts) {
   return runContainer(p, containerArgs(p, ['python3', '-']), opts, code);
 }
 
+function autoEnabled() {
+  try { return resolveMode({ sandbox: true }) === 'container'; } catch (e) { return false; }
+}
+
 function isAvailable() {
   const runtime = detectRuntime();
   return {
@@ -312,4 +316,4 @@ function isAvailable() {
   };
 }
 
-module.exports = { resolveMode, runCommand, runPython, prepareContainer, containerArgs, detectRuntime, isAvailable, isWslAvailable, toWslPath, buildWslArgs, runWsl, DEFAULT_IMAGE };
+module.exports = { resolveMode, runCommand, runPython, prepareContainer, containerArgs, detectRuntime, isAvailable, isWslAvailable, toWslPath, buildWslArgs, runWsl, DEFAULT_IMAGE, autoEnabled };
