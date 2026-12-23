@@ -137,7 +137,7 @@ function validatePresetSpec(spec) {
     if (!spec.command || typeof spec.command !== 'string' || /[\r\n\0]/.test(spec.command)) problems.push('invalid command');
     if (!Array.isArray(spec.args) || spec.args.length > 32) problems.push('invalid args list');
     else for (const a of spec.args) {
-      if (typeof a !== 'string' || /[\r\n\0]/.test(a) || /(&&|\|\||[|`;]|\$\()/.test(a)) { problems.push('unsafe argument'); break; }
+      if (typeof a !== 'string' || /[\r\n\0]/.test(a) || /(&&|\|\||[|`;&^]|\$\()/.test(a)) { problems.push('unsafe argument'); break; }
     }
   }
   return { ok: problems.length === 0, problems };

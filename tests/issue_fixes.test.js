@@ -182,3 +182,8 @@ test('#54: handle-verified open rejects a symlink that escapes the roots', () =>
     try { fs.rmSync(outside); } catch (e) {}
   }
 });
+
+test('MCP presets refuse a cmd.exe-unsafe project root on Windows', { skip: process.platform !== 'win32' }, () => {
+  const presets = require('../src/mcp_presets');
+  assert.throws(() => presets.buildPresets(['fs'], path.join(os.tmpdir(), 'a&b')), /metacharacters/);
+});

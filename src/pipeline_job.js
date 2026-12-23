@@ -153,7 +153,8 @@ function start(opts) {
     state.worktreeDirty = !!res.worktreeDirty;
     state.worktreeCopied = res.worktreeCopied || 0;
     state.worktreeSkipped = res.worktreeSkipped || 0;
-    state.status = res.ok ? 'pass' : 'blocked';
+    // A user stop wins over a run that happened to finish at the same time.
+    state.status = ac.signal.aborted ? 'stopped' : (res.ok ? 'pass' : 'blocked');
     return res;
   }).catch((e) => {
     const aborted = e && (e.name === 'AbortError' || ac.signal.aborted);

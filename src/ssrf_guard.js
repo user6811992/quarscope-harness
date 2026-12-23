@@ -156,11 +156,12 @@ function pinnedRequest(u, address, opts) {
 // re-validated). QUARSCOPE_ALLOW_PRIVATE_URLS=true is the explicit opt-out.
 async function requestPublic(raw, opts) {
   opts = opts || {};
+  const cap = opts.maxBytes || 2 * 1024 * 1024;
   if (opts.allowPrivate || process.env.QUARSCOPE_ALLOW_PRIVATE_URLS === 'true') {
     const r = await fetch(String(raw), { redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs || 10000), headers: opts.headers || {} });
     const headers = {};
     r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-    return { status: r.status, headers, text: await r.text(), url: String(raw) };
+    return { status: r.status, headers, text: (await require('./http_utils').readCapped(r, cap)) || '', url: String(raw) };
   }
   const u = await assertPublicHttpUrl(raw);
   const hostname = u.hostname.replace(/^\[|\]$/g, '');

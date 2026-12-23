@@ -8,7 +8,8 @@ const path = require('path');
 const { root, pattern, flags, limit, projectRoot } = workerData || {};
 
 try {
-  const re = new RegExp(pattern, flags);
+  // Global/sticky flags make RegExp.test stateful across lines.
+  const re = new RegExp(pattern, String(flags || 'i').replace(/[gy]/g, ''));
   const results = [];
   const MAX_FILE = 512 * 1024;
   const walk = (dir) => {

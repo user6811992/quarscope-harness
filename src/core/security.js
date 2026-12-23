@@ -271,8 +271,9 @@ function writeFileInside(target, roots, content, encoding) {
 
 function copyFileInside(src, roots, dest) {
   const { fd } = openVerifiedInside(src, roots, 'r');
-  const out = fs.openSync(dest, 'w');
+  let out;
   try {
+    out = fs.openSync(dest, 'w');
     const buf = Buffer.allocUnsafe(1024 * 1024);
     let pos = 0;
     let n;
@@ -281,9 +282,20 @@ function copyFileInside(src, roots, dest) {
       pos += n;
     }
   } finally {
-    try { fs.closeSync(out); } catch (e) {}
+    if (out !== undefined) { try { fs.closeSync(out); } catch (e) {} }
     fs.closeSync(fd);
   }
+}
+
+function validateProjectRoot(root) {
+  const resolved = path.resolve(String(root || '.'));
+  if (resolved.includes('\0')) throw new Error('invalid project root');
+  // On Windows the root is interpolated into a cmd /c command line for stdio
+  // MCP presets; these characters would be parsed as cmd syntax.
+  if (process.platform === 'win32' && /[&|<>^()%!`\r\n"]/.test(resolved)) {
+    throw new Error('project root contains cmd.exe metacharacters and cannot launch stdio MCP presets: ' + resolved);
+  }
+  return resolved;
 }
 
 function isDangerousCmd(cmd) {
@@ -309,4 +321,4 @@ function isDangerousCmd(cmd) {
   return bad.some((r) => r.test(cmd));
 }
 
-module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified, insideRoots, openVerifiedInside, readFileInside, writeFileInside, copyFileInside };
+module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified, insideRoots, openVerifiedInside, readFileInside, writeFileInside, copyFileInside, validateProjectRoot };
