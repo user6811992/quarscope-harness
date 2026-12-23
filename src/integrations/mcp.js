@@ -386,8 +386,11 @@ class McpClient {
 async function connectAll() {
   const cfg = loadConfig();
   const clients = [];
+  const offline = require('../core/config').isOffline();
   for (const s of (cfg.servers || [])) {
     if (s.enabled === false) continue;
+    // Offline mode removes network tools; do not start remote servers either.
+    if (offline && isOnline(s)) continue;
     const transport = (s.transport || (s.url ? 'http' : 'stdio')).toLowerCase();
     try {
       let c;
