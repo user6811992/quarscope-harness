@@ -1448,6 +1448,8 @@ async function main() {
           // SSRF protection: canonical IP parsing + DNS resolution + redirect re-checks.
           try { await require('./ssrf_guard').assertPublicHttpUrl(parsed.url); }
           catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
+          // Offline mode: block network calls when offline
+          if (OFFLINE) { sendJson(res, 403, { error: 'network calls blocked in offline mode' }); return; }
           try {
             const r = await require('./skills_catalog').fetchCatalog(parsed.url);
             sendJson(res, 200, { count: r.count, fetched: r.skills.length });
@@ -1490,7 +1492,7 @@ async function main() {
           const parsed = await readJson(req);
           if (parsed.text == null && !parsed.path) { sendJson(res, 400, { error: 'text or path required' }); return; }
           const text = parsed.text != null ? String(parsed.text) : require('fs').readFileSync(assertAllowedPath(parsed.path), 'utf8');
-          const findings = await require('./secret_verify').scan(text, { source: parsed.path || '<inline>', verify: Boolean(parsed.verify), offline: Boolean(parsed.offline) });
+          const findings = await require('./secret_verify').scan(text, { source: parsed.path || '<inline>', verify: Boolean(parsed.verify), offline: OFFLINE || Boolean(parsed.offline) });
           sendJson(res, 200, { summary: require('./secret_verify').summarize(findings), findings: findings.map(({ raw, ...x }) => x) });
           return;
         }
@@ -1547,6 +1549,8 @@ async function main() {
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/models/hf-search') {
           const q = new URL(req.url, 'http://x').searchParams.get('q') || '';
           let results = [];
+          // Offline mode: block network calls when offline
+          if (OFFLINE) { sendJson(res, 403, { error: 'network calls blocked in offline mode' }); return; }
           try {
             // Search without filter first, then filter for gguf client-side
             const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(q) + '&sort=downloads&direction=-1&limit=30', { signal: AbortSignal.timeout(15000) });

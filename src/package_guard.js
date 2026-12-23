@@ -38,8 +38,9 @@ function levenshtein(a, b) {
 }
 
 function parseNpmLike(tokens, out) {
-  for (const tok of tokens.split(/\s+/)) {
-    if (!tok || tok.startsWith('-')) continue;
+  // Remove global flags (tokens starting with -) before parsing package args
+  const filtered = tokens.split(/\s+/).filter((tok) => !tok.startsWith('-'));
+  for (const tok of filtered) {
     const name = tok.startsWith('@') ? tok.split('@').slice(0, 2).join('@') : tok.split('@')[0];
     const version = tok.includes('@') && !tok.startsWith('@') ? tok.split('@')[1] : (tok.startsWith('@') ? tok.split('@')[2] : null);
     if (name) out.push({ manager: 'npm', name, version: version || null, raw: tok });

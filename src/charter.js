@@ -20,11 +20,18 @@ function parse(text) {
 
 function load(root) {
   root = path.resolve(root || process.cwd());
+  let charterPath;
   for (const name of ['.quarscope/charter.yaml', 'CHARTER.md']) {
     const p = path.join(root, name);
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) return Object.assign({ path: p }, parse(fs.readFileSync(p, 'utf8')));
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) { charterPath = p; break; }
   }
-  return null;
+  if (!charterPath) return null;
+  // Determine the project root based on which file was loaded
+  // For .quarscope/charter.yaml: root is two dirs up (project root)
+  // For CHARTER.md: root IS the project root
+  const isYaml = charterPath.endsWith('.quarscope/charter.yaml');
+  const projectRoot = isYaml ? path.dirname(path.dirname(charterPath)) : path.dirname(charterPath);
+  return Object.assign({ path: charterPath, projectRoot }, parse(fs.readFileSync(charterPath, 'utf8')));
 }
 
 function toPolicy(charter) {

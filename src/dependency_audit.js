@@ -148,6 +148,8 @@ function parseCargoLock(text) {
 
 async function osvQuery(packages, opts) {
   opts = opts || {};
+  // Offline mode: block OSV queries when offline
+  if (OFFLINE) throw new Error('OSV queries blocked in offline mode');
   const results = [];
   for (let i = 0; i < packages.length; i += 200) {
     const chunk = packages.slice(i, i + 200);

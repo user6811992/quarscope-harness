@@ -9,7 +9,7 @@ Windows is the primary target; the core runs on any OS with Node.js.
 
 - Node.js 22.13+
 - MIT license
-- Status: v1.1.0-beta.26
+- Status: v1.1.0-beta.27
 
 > **Public beta:** this harness runs model-generated commands. Keep approvals on
 > and use a sandbox or VM for untrusted projects. Report vulnerabilities per

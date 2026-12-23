@@ -2,6 +2,28 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.27] - 2026-12-23
+
+### Fixed
+- Path traversal vulnerabilities in conversation_templates.js, prompt_templates.js, and gems.js
+- Symlink injection prevention in context_files.js
+- MCP typosquatting DoS protection with name length cap
+- charter.js root computation fix for CHARTER.md loading
+- Package guard global-flags bypass
+- SSRF pinnedRequest promise settlement on response overflow
+- /api/secret-scan, /api/skills-catalog/fetch, /api/models/hf-search offline mode enforcement
+- dependency_audit OSV queries blocked in offline mode
+- MCP fetch_url blocked in offline mode
+- fetch_url.js network calls blocked in offline mode
+
+### Security
+- Fixed 5 path traversal vulnerabilities preventing directory escape
+- Fixed SSRF promise hang in pinnedRequest()
+- Fixed MCP tool name allocation DoS via length capping
+- Fixed charter root path resolution
+- Fixed package guard command-segment parsing
+- Enhanced offline mode across 6 API endpoints
+
 ## [1.1.0-beta.26] - 2026-12-22
 
 ### Added — sandboxed execution and dependency security

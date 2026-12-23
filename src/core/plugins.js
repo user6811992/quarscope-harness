@@ -19,6 +19,10 @@ function loadPlugins(app) {
     try {
       const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
       const entry = path.join(dir, manifest.entry || 'index.js');
+      // Containment check: entry must stay within the plugin directory
+      const normalizedEntry = path.normalize(entry);
+      const normalizedDir = path.normalize(dir);
+      if (!normalizedEntry.startsWith(normalizedDir + path.sep) && normalizedEntry !== normalizedDir) continue;
       if (!fs.existsSync(entry)) continue;
       if (manifest.signature) {
         const crypto = require('crypto');

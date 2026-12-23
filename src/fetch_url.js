@@ -10,6 +10,8 @@ function normalizeUrl(url) {
 
 async function fetch(url, opts) {
   opts = opts || {};
+  // Offline mode: block network fetches when offline
+  if (OFFLINE) return { ok: false, error: 'fetch_url disabled in offline mode' };
   const v = normalizeUrl(url);
   if (!v.ok) return { ok: false, error: v.error };
   const text = await fromUrl(v.url);

@@ -130,8 +130,14 @@ function pinnedRequest(u, address, opts) {
       let total = 0;
       res.on('data', (c) => {
         total += c.length;
-        if (total > cap) { chunks.push(c.subarray(0, Math.max(0, cap - (total - c.length)))); res.destroy(); }
-        else chunks.push(c);
+        if (total > cap) {
+          // Truncate and explicitly reject the promise to avoid hanging
+          chunks.push(c.subarray(0, Math.max(0, cap - (total - c.length))));
+          res.destroy();
+          reject(new Error('HTTP response exceeds maxBytes cap of ' + cap));
+          return;
+        }
+        chunks.push(c);
       });
       res.on('end', () => {
         let buf = Buffer.concat(chunks);

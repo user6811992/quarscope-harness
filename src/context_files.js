@@ -11,8 +11,19 @@ function load(root) {
   for (let i = 0; i < 12; i++) {
     for (const n of NAMES) {
       const p = path.join(dir, n);
-      if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+      // Use lstatSync to avoid following symlinks; check for containment
+      let stat;
+      try { stat = fs.lstatSync(p); } catch (e) {} // not a file we can access
+      if (stat && !stat.isSymbolicLink() && stat.isFile()) {
         try { found.push({ path: p, content: fs.readFileSync(p, 'utf8') }); } catch (e) {}
+      } else if (stat && stat.isSymbolicLink()) {
+        // For symlinks, resolve realpath and verify it stays within project root
+        try {
+          const real = fs.realpathSync(p);
+          if (real.startsWith(root + path.sep) || real === root) {
+            try { found.push({ path: p, content: fs.readFileSync(p, 'utf8') }); } catch (e) {}
+          }
+        } catch (e) {}
       }
     }
     const parent = path.dirname(dir);

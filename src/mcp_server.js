@@ -73,7 +73,7 @@ async function callTool(name, args) {
   // built-in direct handlers for a curated subset
   if (name === 'get_time') return { content: [{ type: 'text', text: JSON.stringify(require('./time_tool').now(args.timezone)) }] };
   if (['create_entities', 'create_relations', 'add_observations', 'search_nodes', 'read_graph'].includes(name)) return require('./graph_mcp').handle(name, args);
-  if (name === 'fetch_url') { const r = await require('./fetch_url').fetch(args.url); return { content: [{ type: 'text', text: r.ok ? r.content : 'error: ' + r.error }], isError: !r.ok }; }
+  if (name === 'fetch_url') { if (OFFLINE) { return { content: [{ type: 'text', text: 'BLOCKED: fetch_url disabled in offline mode' }], isError: true }; } const r = await require('./fetch_url').fetch(args.url); return { content: [{ type: 'text', text: r.ok ? r.content : 'error: ' + r.error }], isError: !r.ok }; }
   if (name === 'sequential_thinking') { const r = require('./sequential_thinking').think(args.thought, args.nextThoughtNeeded, args.thoughtNumber, args.totalThoughts, args.isRevision, null, null, args.branchId); return { content: [{ type: 'text', text: JSON.stringify(r) }] }; }
   if (name.startsWith('model_trust')) { const r = require('./model_trust').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && r.ok === false }; }
   if (name === 'model_canary_batch') { const r = await require('./model_canary_batch').dispatch(name, args); return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: r && r.ok === false }; }
