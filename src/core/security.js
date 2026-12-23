@@ -204,6 +204,88 @@ function writeFileVerified(target, content, encoding) {
   } finally { fs.closeSync(fd); }
 }
 
+function insideRoots(real, roots) {
+  if (!Array.isArray(roots) || roots.length === 0) return true;
+  return roots.some((r) => isInside(realpathLoose(path.resolve(String(r))), real));
+}
+
+// Open a path and prove the OPENED handle is the file that was validated:
+// - POSIX: the kernel's own view of the handle (/proc/self/fd, /dev/fd) is
+//   authoritative, so a swap at any point before or after the check fails.
+// - Windows: no fd-path equivalent exists, so the handle identity must match
+//   the validated path (dev+ino, or size/time when ino is 0) and the roots are
+//   re-checked. This narrows the window to two adjacent syscalls.
+function openVerifiedInside(target, roots, flags) {
+  const resolved = path.resolve(String(target));
+  const real = realpathLoose(resolved);
+  if (!insideRoots(real, roots)) {
+    const err = new Error('path is outside the allowed roots: ' + target);
+    err.code = 'OUTSIDE_ROOTS';
+    throw err;
+  }
+  const fd = fs.openSync(real, flags || 'r');
+  try {
+    const st = fs.fstatSync(fd);
+    let actual = null;
+    if (process.platform !== 'win32') {
+      for (const link of ['/proc/self/fd/' + fd, '/dev/fd/' + fd]) {
+        try { actual = fs.readlinkSync(link); break; } catch (e) {}
+      }
+      if (actual) actual = actual.replace(/ \(deleted\)$/, '');
+    }
+    if (actual) {
+      if (!insideRoots(realpathLoose(actual), roots)) throw new Error('path changed after validation (opened ' + actual + ')');
+    } else {
+      const post = fs.statSync(real);
+      if (!sameFileIdentity(post, st)) throw new Error('file changed during path validation');
+      if (!insideRoots(realpathLoose(real), roots)) throw new Error('path changed after validation');
+    }
+    return { fd, stat: st, real };
+  } catch (e) {
+    try { fs.closeSync(fd); } catch (e2) {}
+    throw e;
+  }
+}
+
+function readFileInside(target, roots, encoding) {
+  const { fd } = openVerifiedInside(target, roots, 'r');
+  try { return fs.readFileSync(fd, encoding); } finally { fs.closeSync(fd); }
+}
+
+function writeFileInside(target, roots, content, encoding) {
+  let fd;
+  try {
+    fd = openVerifiedInside(target, roots, 'r+').fd;
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    // Creating a new file: 'wx' refuses anything that appeared in between.
+    const real = realpathLoose(path.resolve(String(target)));
+    if (!insideRoots(real, roots)) throw new Error('path is outside the allowed roots: ' + target);
+    fd = fs.openSync(real, 'wx');
+  }
+  try {
+    fs.ftruncateSync(fd, 0);
+    fs.writeFileSync(fd, String(content), { encoding: encoding || 'utf8' });
+  } finally { fs.closeSync(fd); }
+}
+
+function copyFileInside(src, roots, dest) {
+  const { fd } = openVerifiedInside(src, roots, 'r');
+  const out = fs.openSync(dest, 'w');
+  try {
+    const buf = Buffer.allocUnsafe(1024 * 1024);
+    let pos = 0;
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0) {
+      fs.writeSync(out, buf, 0, n);
+      pos += n;
+    }
+  } finally {
+    try { fs.closeSync(out); } catch (e) {}
+    fs.closeSync(fd);
+  }
+}
+
 function isDangerousCmd(cmd) {
   if (typeof cmd !== 'string') return true;
   const bad = [
@@ -227,4 +309,4 @@ function isDangerousCmd(cmd) {
   return bad.some((r) => r.test(cmd));
 }
 
-module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified };
+module.exports = { safePath, realpathLoose, isInside, runProcess, isDangerousCmd, sameFileIdentity, readFileVerified, writeFileVerified, insideRoots, openVerifiedInside, readFileInside, writeFileInside, copyFileInside };
