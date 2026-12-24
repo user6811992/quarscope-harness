@@ -11,7 +11,10 @@ function list() {
   return out;
 }
 function get(name) {
-  const p = path.join(DATA_DIR, 'skills', name + '.md');
+  // Sanitize name to prevent path traversal outside skills directory
+  const safeName = String(name).trim().replace(/[^a-z0-9]/gi, '').toLowerCase();
+  if (!safeName) return null;
+  const p = path.join(DATA_DIR, 'skills', safeName + '.md');
   try { return { name, uri: 'skill://' + name, content: fs.readFileSync(p, 'utf8') }; } catch (e) { return null; }
 }
 

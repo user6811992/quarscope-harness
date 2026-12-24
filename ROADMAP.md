@@ -3,7 +3,7 @@
 Tracked milestones. Checkboxes are the source of truth; update as work lands.
 
 ## Public beta — release plan
-Current: **v1.1.0-beta.26** - Windows installer, Linux AppImage and `.deb`, Docker, npm, and Pages docs. See [CHANGELOG.md](CHANGELOG.md) for what shipped.
+Current: **v1.1.0-beta.27** - Windows installer, Linux AppImage and `.deb`, Docker, npm, and Pages docs. See [CHANGELOG.md](CHANGELOG.md) for what shipped.
 
 ### Next
 - [x] Hide the Windows launcher console window (the shortcut currently flashes PowerShell before the app opens).
@@ -23,8 +23,8 @@ Current: **v1.1.0-beta.26** - Windows installer, Linux AppImage and `.deb`, Dock
 - [x] Firstmate worker integration (shipped in v1.1.0-beta.23): TUI model/initial-prompt/`add-dir`/`allow-shell`/`no-auto-skills` flags, `QUARSCOPE_LIFECYCLE_HOOK` turn events, POSIX `quarscope` process title, `.agents/skills` discovery, abortable tool commands, and paired Firstmate adapter (`quarscope` crewmate/scout tmux) with portable + live guards.
 - [x] Linux package metadata (shipped in v1.1.0-beta.24): AppImage and `.deb` ship AppStream metadata at `usr/share/metainfo/com.quarscope.harness.appdata.xml`, and Linux CI/release workflows install `appstream` for validation.
 - [x] Right-dock resizer hidden at ≤1200 px where the dock is pinned to 300 px (inert divider at 1001–1200 px); Windows acceptance script resizer thresholds aligned and repo-only tarball skip documented (shipped in v1.1.0-beta.25).
-- [x] Sandboxed command execution (Docker/Podman, optional WSL2), read-only dependency audit with opt-in enforcement, package/command guardrails, and hashed PAT storage (shipped in v1.1.0-beta.26).
-- [x] Security review hardening across MCP, approvals, backup/restore, fetch/network checks, sandbox and pipeline, plus the Config -> Discover saved-backend fix and MCP/Windows regression fixes (shipped in v1.1.0-beta.26).
+- [x] Sandboxed command execution (Docker/Podman, optional WSL2), read-only dependency audit with opt-in enforcement, package/command guardrails, and hashed PAT storage (shipped in v1.1.0-beta.27).
+- [x] Security review hardening across MCP, approvals, backup/restore, fetch/network checks, sandbox and pipeline, plus the Config -> Discover saved-backend fix and MCP/Windows regression fixes (shipped in v1.1.0-beta.27).
 - [ ] QuarScope RE optional Tauri desktop shell (`com.quarscope.re`) on top of the web shell; decide the Tauri gate. (RE backend/hardware/model API routes + UI and product release tag shipped in beta.20–beta.22.)
 - [x] Wave 3 roadmap and pre-wave audit: `docs/QUARSCOPE-ROADMAP-WAVE3.md` (repolist shortlist, P0 gaps, Waves 3.0-3E, open decisions).
 - [x] Wave 3.0 P0: case exports/evidence use case-relative paths (no host path leaks); path-based add limited to project root allowlist; uploads stream to temp files (no full-body buffering); model trust/canary/allowlist enforced at launch (`local_stack.ensure`).
@@ -127,7 +127,7 @@ Plan: [`docs/QUARSCOPE-ROADMAP-WAVE4.md`](docs/QUARSCOPE-ROADMAP-WAVE4.md)
 - [x] Automated installer smoke test for QuarScope RE on Windows CI (silent install, CLI, `/re.html`, silent uninstall) — `re-check.yml` / `scripts/smoke-re-installer.ps1`; [ ] Harness installer smoke test on a Windows CI runner (script exists and passed locally on beta.22; CI wiring remains).
 
 ## Status & next
-- **Shipped:** v0.1-v1.0.12, plus public beta v1.1.0-beta.26 (QuarScope Harness + QuarScope RE v0.1.0-beta.1). See git history / CHANGELOG.md for per-version detail. The harness now has a polished, user-friendly GUI with streaming chat, model discovery, file browser, session search, conversation export, multi-model comparison, TUI, LSP, browser automation, reverse engineering, observability, and a full security/audit suite.
+- **Shipped:** v0.1-v1.0.12, plus public beta v1.1.0-beta.27 (QuarScope Harness + QuarScope RE v0.1.0-beta.1). See git history / CHANGELOG.md for per-version detail. The harness now has a polished, user-friendly GUI with streaming chat, model discovery, file browser, session search, conversation export, multi-model comparison, TUI, LSP, browser automation, reverse engineering, observability, and a full security/audit suite.
 - **Roadmap is edited as work lands** — completed items are checked off or recorded in Completed milestones; the archived sweep below is unscheduled reference, not a commitment.
 - [x] Persistent shell state — SQLite-backed state persistence implemented (buffer, exit code, session tracking); cross-call survival via .quarscope/ shell-state.db
 - [x] Shared resource broker — Local JSON-based broker with persistence (src/resource_broker.js); Redis-compatible API; fallback when Redis unavailable

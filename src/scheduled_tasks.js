@@ -35,6 +35,9 @@ function parseCron(expr) {
 function expandCronField(field, min, max, names) {
   const out = new Set();
   const parts = String(field || '*').split(',');
+  // Validate field syntax first, reject non-finite/out-of-range endpoints
+  // Clamp start/end to [min, max] and cap iterations to prevent unbounded loops
+  const ITERATION_CAP = 10000; // Safety cap
   for (const part of parts) {
     let p = part.trim();
     if (!p) continue;
@@ -57,16 +60,19 @@ function expandCronField(field, min, max, names) {
         const [a, b] = p.split('-');
         const av = names && /[a-zA-Z]/.test(a) ? names[a.toLowerCase()] : parseInt(a, 10);
         const bv = names && /[a-zA-Z]/.test(b) ? names[b.toLowerCase()] : parseInt(b, 10);
-        start = isNaN(av) ? min : av;
-        end = isNaN(bv) ? max : bv;
+        start = isNaN(av) ? min : Math.min(Math.max(av, min), max); // Clamp to [min, max]
+        end = isNaN(bv) ? max : Math.min(Math.max(bv, min), max); // Clamp to [min, max]
       } else {
         const v = names && /[a-zA-Z]/.test(p) ? names[p.toLowerCase()] : parseInt(p, 10);
         if (isNaN(v)) { /* wildcard */ start = min; end = max; }
-        else { start = v; end = v; }
+        else { start = Math.min(Math.max(v, min), max); end = Math.min(Math.max(v, min), max); }
       }
     }
     if (start > end) { /* wrap? */ }
-    for (let v = start; v <= end; v += step) {
+    // Cap iterations to ITERATION_CAP
+    const effectiveStep = step < 1 ? 1 : step;
+    const maxV = Math.min(end, start + (ITERATION_CAP - 1) * effectiveStep);
+    for (let v = start; v <= maxV; v += effectiveStep) {
       if (v >= min && v <= max) out.add(v);
     }
     // handle */step already start=min

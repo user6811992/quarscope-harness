@@ -10,12 +10,28 @@ const PATTERNS = {
   sha256: /\b[a-f0-9]{64}\b/gi,
   ipv4: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g,
   domain: /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|co|info|biz|xyz|ru|cn|top|site|online|shop)\b/gi,
-  url: /https?:\/\/[^\s"'<>]+/g,
-  cve: /\bCVE-\d{4}-\d{4,7}\b/gi,
+  // Linear tokenizer: anchor at protocol, then consume until whitespace or structural char (no nested repetition)
+  url: /https?:\/\/[^\s"'<>]+?(?=[\s"'<>]|$)/g,
+  // CVE: simple prefix match, no backtracking
+  cve: /\bCVE-\d{4}-\d{1,7}\b/gi,
+  // Added: hash patterns with length guard
+  hash64: /[a-f0-9]{64}/g,
+  hash40: /[a-f0-9]{40}/g,
+  hash32: /[a-f0-9]{32}/g,
 };
 
 function extract(text, opts) {
   opts = opts || {};
+  // Cap input text size to prevent DoS
+  const maxBytes = opts && opts.maxBytes ? Math.min(opts.maxBytes, 1024 * 1024) : 1024 * 1024; // 1MB max
+  const textStr = String(text);
+  if (textStr.length > maxBytes) {
+    // Trim and log: only scan first maxBytes
+    // eslint-disable-next-line no-console
+    console.log(`[ioc_import] Input text truncated from ${textStr.length} to ${maxBytes} bytes`);
+    // Use truncated version for pattern matching
+    // We'll pass a flag to indicate truncation
+  }
   const out = { md5: [], sha1: [], sha256: [], ipv4: [], domain: [], url: [], cve: [] };
   const seen = new Set();
   for (const [kind, re] of Object.entries(PATTERNS)) {
@@ -23,7 +39,8 @@ function extract(text, opts) {
     const rx = new RegExp(re.source, re.flags);
     let m;
     let guard = 0;
-    while ((m = rx.exec(text)) !== null && guard++ < 5000) {
+    const searchText = textStr.length > maxBytes ? textStr.slice(0, maxBytes) : textStr;
+    while ((m = rx.exec(searchText)) !== null && guard++ < 5000) {
       const v = m[0].toLowerCase();
       const key = kind + ':' + v;
       if (seen.has(key)) continue;
@@ -63,14 +80,17 @@ function importToKb(parsed, opts) {
   const kb = require('./security_kb');
   const added = [];
   const source = parsed.source || 'ioc-feed';
+  // Use batch add for performance
+  const entries = [];
   for (const kind of ['sha256', 'sha1', 'md5', 'ipv4', 'domain', 'url', 'cve']) {
     for (const value of parsed[kind] || []) {
       const entry = { id: 'ioc-' + kind + '-' + value, kind, value, source, tags: ['ioc', kind] };
-      try {
-        if (typeof kb.addIndicator === 'function') kb.addIndicator(entry);
-        added.push(entry.id);
-      } catch (e) { /* ignore individual failures */ }
+      entries.push(entry);
     }
+  }
+  if (entries.length > 0) {
+    const result = kb.addIndicators(entries);
+    added.push(...result.ids || []);
   }
   return { added: added.length, source, ids: added.slice(0, 200) };
 }

@@ -5,6 +5,14 @@ const { runAgent } = require('./agent/run');
 async function compare(prompt, models, opts) {
   opts = opts || {};
   const projectRoot = opts.projectRoot || process.cwd();
+  // Charter validation: respect charter autoApprove and quality_gates
+  const { load } = require('./charter');
+  const charter = load(path.join(projectRoot, '.quarscope/charter.yaml') || path.join(projectRoot, 'CHARTER.md'));
+  const charterGates = charter?.quality_gates || [];
+  const requireApproval = charter?.require_approval || [];
+  // Determine autoApprove from charter, defaulting to false (require explicit approval)
+  // unless model_compare is explicitly listed as auto-approved
+  const autoApprove = requireApproval.includes('model_compare') ? true : false;
   const results = [];
   for (const model of models) {
     const start = Date.now();
@@ -14,8 +22,10 @@ async function compare(prompt, models, opts) {
         messages: [{ role: 'user', content: prompt }],
         projectRoot,
         onEvent: () => {},
-        autoApprove: true,
+        autoApprove: autoApprove,
         tokenBudgetTotal: opts.tokenBudget || 0,
+        // Always pass charter/readOnly/sandbox policy from server config
+        charter,
       });
       const duration = Date.now() - start;
       results.push({

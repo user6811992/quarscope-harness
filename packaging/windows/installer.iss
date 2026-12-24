@@ -7,8 +7,8 @@ AppName=QuarScope Harness
 AppVersion=1.1.0-beta.27
 AppPublisher=QuarScope
 AppPublisherURL=https://quarscope.com/
-VersionInfoVersion=1.1.0.26
-VersionInfoProductVersion=1.1.0.26
+VersionInfoVersion=1.1.0.27
+VersionInfoProductVersion=1.1.0.27
 VersionInfoTextVersion=1.1.0-beta.27
 VersionInfoProductName=QuarScope Harness
 VersionInfoDescription=QuarScope Harness Setup
@@ -124,3 +124,4 @@ begin
   if (CurUninstallStep = usPostUninstall) then
     RemoveDir(ExpandConstant('{app}'));
 end;
+

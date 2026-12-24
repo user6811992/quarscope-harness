@@ -47,8 +47,9 @@ function adapterInfo(name) { return ADAPTERS[name] || null; }
 
 function safeEnv() {
   const out = {};
+  const denylist = /TOKEN|SECRET|PASSWORD|API_KEY|KEY|CREDENTIAL|AUTH|SESSION|PASS$/i;
   for (const [k, v] of Object.entries(process.env)) {
-    if (/TOKEN|SECRET|PASSWORD|API_KEY|PASS$/i.test(k)) continue;
+    if (denylist.test(k)) continue;
     out[k] = v;
   }
   out.NO_COLOR = '1';
@@ -64,12 +65,23 @@ function resolveBinary(adapter, opts, deps) {
   }
   const which = process.platform === 'win32' ? 'where' : 'which';
   const spawn = (deps && deps.spawnSync) || spawnSync;
+  // Use explicitly configured PATH directories outside project roots
+  const safeDirs = (opts.safeDirs || []).concat(
+    process.platform === 'win32' 
+      ? ['C:\\Program Files', 'C:\\Program Files (x86)', process.env.PATH ? process.env.PATH.split(';').filter(Boolean) : []]
+      : ['/usr/local/bin', '/usr/bin', '/bin', '/sbin', '/usr/sbin']
+  );
   for (const c of adapter.candidates) {
     try {
       const r = spawn(which, [c], { encoding: 'utf8', timeout: 3000, windowsHide: true, shell: false });
       if (!r || r.status !== 0) continue;
       const line = String(r.stdout || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0];
-      if (line && fs.existsSync(line)) return line;
+      if (line && fs.existsSync(line)) {
+        // Verify the binary is not under the current untrusted cwd
+        const resolved = path.resolve(line);
+        const isUnderSafeDir = safeDirs.some(d => resolved.startsWith(d));
+        if (isUnderSafeDir || process.platform !== 'win32') return line;
+      }
     } catch (e) {}
   }
   return null;

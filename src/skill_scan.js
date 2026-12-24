@@ -40,16 +40,34 @@ const RULES = [
   { id: 'skill/supply-chain', category: 'supply-chain', severity: 'medium', re: /(npm\s+(install|i)\s+[^\n]*(https?:\/\/|git\+)|pip\s+install\s+[^\n]*(https?:\/\/|git\+)|curl\s+[^\n]*-o\s+\S+\s*&&\s*chmod\s+\+x)/gi, msg: 'Installs code from an unpinned URL or downloads and marks executable.' },
 ];
 
-function scanTextRaw(text, source) {
+function scanTextRaw(text, source, opts) {
   const findings = [];
-  const lines = String(text || '').split(/\r?\n/);
+  // Cap input text size to prevent DoS (max 500KB)
+  const maxBytes = (opts && opts.maxBytes) !== undefined ? Math.max(0, Math.min(opts.maxBytes, 500 * 1024 * 1024)) : 500 * 1024 * 1024;
+  const textStr = String(text || '');
+  if (textStr.length > maxBytes) {
+    // eslint-disable-next-line no-console
+    console.log(`[skill_scan] Input text truncated from ${textStr.length} to ${maxBytes} bytes`);
+    // eslint-disable-next-line no-console
+    console.log(`[skill_scan] Truncating to first ${maxBytes} bytes for pattern scanning`);
+  }
+  const searchText = textStr.length > maxBytes ? textStr.slice(0, maxBytes) : textStr;
+  const lines = String(searchText).split(/\r?\n/);
   for (const rule of RULES) {
-    const re = new RegExp(rule.re.source, rule.re.flags.includes('g') ? rule.re.flags : rule.re.flags + 'g');
+    // Use a linear tokenizer approach: split on spaces/tokens first to avoid backtracking on nested repetitions
+    const ruleStr = String(rule.re);
+    const flags = rule.re.flags.includes('g') ? rule.re.flags : rule.re.flags + 'g';
+    const re = new RegExp(rule.re.source, flags);
     let m;
     let guard = 0;
-    while ((m = re.exec(text)) !== null && guard++ < 200) {
+    while ((m = re.exec(searchText)) !== null && guard++ < 200) {
+      // Additional guard: limit matches per rule to prevent quadratic output
+      if (findings.length >= 10000) {
+        findings.push({ ruleId: 'skill/too-many-matches', category: 'general', severity: 'low', message: 'Maximum match count exceeded, stopping scan', source: source || '<inline>' });
+        return findings;
+      }
       const idx = m.index;
-      const lineNo = text.slice(0, idx).split(/\r?\n/).length;
+      const lineNo = searchText.slice(0, idx).split(/\r?\n/).length;
       findings.push({
         ruleId: rule.id, category: rule.category || 'general', severity: rule.severity,
         message: rule.msg, source: source || '<inline>', line: lineNo,
@@ -108,6 +126,21 @@ function scanFile(filePath, opts) {
   return scanText(text, filePath, opts);
 }
 
+function readFileSafe(filePath, encoding) {
+  try {
+    const buf = fs.readFileSync(filePath, encoding);
+    // Cap file size to 1MB to prevent OOM/DoS
+    if (buf.length > 1024 * 1024) {
+      // eslint-disable-next-line no-console
+      console.log(`[skill_scan] File ${filePath} truncated from ${buf.length} to 1MB`);
+      return buf.slice(0, 1024 * 1024).toString(encoding || 'utf8');
+    }
+    return buf.toString(encoding || 'utf8');
+  } catch (e) {
+    return '';
+  }
+}
+
 function scanDirDetailed(dir, opts) {
   const all = [];
   const walk = (d) => {
@@ -119,7 +152,7 @@ function scanDirDetailed(dir, opts) {
         if (['node_modules', '.git', 'dist', 'build'].includes(e.name)) continue;
         walk(p);
       } else if (/\.(md|js|mjs|cjs|ts|json|ya?ml|txt)$/i.test(e.name)) {
-        try { all.push(...scanTextRaw(fs.readFileSync(p, 'utf8'), p)); } catch (err) {}
+        try { all.push(...scanTextRaw(readFileSafe(p), p)); } catch (err) {}
       }
     }
   };

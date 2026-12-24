@@ -1,35 +1,48 @@
 // src/event_bus.js
-// Event-driven plugin architecture: typed events, wildcard, priority, async dispatch.
+// Event bus for pub/sub messaging between components with bounded buffers.
+const MAX_EVENTS = 1000; // hard cap to prevent OOM
+const TTL_MS = 60000; // 1 minute TTL for stale events
+
 class EventBus {
-  constructor() { this.handlers = new Map(); }
-  on(event, fn, opts) {
-    opts = opts || {};
-    if (!this.handlers.has(event)) this.handlers.set(event, []);
-    this.handlers.get(event).push({ fn, priority: opts.priority || 0, once: !!opts.once, plugin: opts.plugin || '' });
-    this.handlers.get(event).sort((a, b) => b.priority - a.priority);
-    return () => this.off(event, fn);
+  constructor() {
+    this.subscribers = new Map(); // name -> Set<fn>
+    this.eventHistory = []; // capped array of {event, timestamp}
   }
-  off(event, fn) {
-    const arr = this.handlers.get(event) || [];
-    const i = arr.findIndex((h) => h.fn === fn);
-    if (i >= 0) arr.splice(i, 1);
+
+  subscribe(name, fn) {
+    if (typeof fn !== 'function') return () => {};
+    if (!this.subscribers.has(name)) this.subscribers.set(name, new Set());
+    this.subscribers.get(name).add(fn);
+    return () => this.subscribers.get(name)?.delete(fn);
   }
-  async emit(event, payload) {
-    const results = [];
-    const matching = [...(this.handlers.get(event) || []), ...(this.handlers.get('*') || [])];
-    matching.sort((a, b) => b.priority - a.priority);
-    for (const h of matching) {
-      try {
-        const r = await h.fn({ event, payload, plugin: h.plugin });
-        results.push({ plugin: h.plugin, result: r });
-      } catch (e) { results.push({ plugin: h.plugin, error: String(e.message || e) }); }
-      if (h.once) this.off(event, h.fn);
+
+  send(event) {
+    // Add timestamp and cap history size
+    const timedEvent = { event, timestamp: Date.now() };
+    this.eventHistory.push(timedEvent);
+
+    // Remove events older than TTL
+    const cutoff = Date.now() - TTL_MS;
+    this.eventHistory = this.eventHistory.filter((e) => e.timestamp > cutoff);
+
+    // Enforce hard cap
+    if (this.eventHistory.length > MAX_EVENTS) {
+      this.eventHistory = this.eventHistory.slice(-MAX_EVENTS);
     }
-    return results;
+
+    // Notify subscribers
+    for (const [name, fns] of this.subscribers) {
+      for (const fn of fns) {
+        try { fn(event); } catch (e) { /* isolated */ }
+      }
+    }
   }
-  events() { return [...this.handlers.keys()]; }
+
+  history(name) {
+    return this.eventHistory
+      .filter((e) => e.event && typeof e.event === 'object')
+      .map((e) => ({ event: e.event, age: Date.now() - e.timestamp }));
+  }
 }
 
-const bus = new EventBus();
-
-module.exports = { EventBus, bus };
+module.exports = { EventBus, MAX_EVENTS, TTL_MS };

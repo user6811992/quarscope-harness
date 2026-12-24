@@ -27,9 +27,13 @@ function load(file) { return parse(fs.readFileSync(file, 'utf8')); }
 
 async function run(spec, opts) {
   opts = opts || {};
+  // Require explicit flag to allow auto-approve for YAML-driven runs.
+  // Without QUARSCOPE_ALLOW_YAML_EVAL=true, autoApprove is disabled and charter/approval policy is enforced.
+  const allowYamlEval = process.env.QUARSCOPE_ALLOW_YAML_EVAL === 'true';
+  const autoApprove = allowYamlEval ? true : false;
   const results = [];
   for (const c of spec.cases || []) {
-    const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: [{ role: 'user', content: c.prompt || '' }], projectRoot: projectRootPath(), autoApprove: true, onEvent: () => {} });
+    const r = await runAgent({ model: opts.model || process.env.QUARSCOPE_MODEL || 'qwen4', messages: [{ role: 'user', content: c.prompt || '' }], projectRoot: projectRootPath(), autoApprove, onEvent: () => {}, charter: opts.charter });
     const out = (r.final && r.final.final) || '';
     results.push({ prompt: c.prompt, pass: !c.expected || out.toLowerCase().includes(String(c.expected).toLowerCase()), output: out.slice(0, 200) });
   }

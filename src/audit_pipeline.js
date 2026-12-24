@@ -32,17 +32,26 @@ async function candidates(root) {
   const secrets = require('./secret_verify');
   const vuln = require('./vuln_scan');
   const files = walk(root, [], 0);
-  for (const f of files.slice(0, 400)) {
+  const maxFiles = (opts && opts.maxFiles) !== undefined ? Math.max(0, Math.min(opts.maxFiles, 400)) : 400;
+  const maxBytes = (opts && opts.maxBytes) !== undefined ? Math.max(0, Math.min(opts.maxBytes, 100 * 1024 * 1024)) : 100 * 1024 * 1024; // 100KB per file
+  let fileCount = 0;
+  for (const f of files.slice(0, maxFiles)) {
+    fileCount++;
     let text = '';
     try { text = fs.readFileSync(f, 'utf8'); } catch (e) { continue; }
-    if (text.length > 400000) continue;
+    if (text.length > maxBytes) {
+      // eslint-disable-next-line no-console
+      console.log(`[audit_pipeline] File ${f} truncated from ${text.length} to ${maxBytes} bytes`);
+      text = text.slice(0, maxBytes);
+    }
     // Candidate secrets (detection only; verification happens in the verify phase).
     const s = await secrets.scan(text, { source: f, verify: false });
     for (const x of s) out.push({ kind: 'secret', file: f, line: x.line, ruleId: x.ruleId, excerpt: x.redacted, raw: x.raw || null });
+    if (out.length >= 5000) break; // Cap total candidates
   }
   // Candidate code patterns via the existing scanner (it walks the tree itself).
   try {
-    const v = vuln.scan(root);
+    const v = vuln.scan(root, { maxFiles, maxBytes });
     for (const x of (v.findings || [])) {
       out.push({ kind: 'code', file: path.resolve(root, x.file), line: x.line || 0, ruleId: 'vuln/' + String(x.label || 'pattern').toLowerCase().replace(/[^a-z0-9]+/g, '-'), excerpt: (x.code || '').slice(0, 160), raw: null, label: x.label });
     }

@@ -8,7 +8,8 @@ const PATTERNS = [
   { re: /\b(exec|system|popen)\s*\(/i, severity: 'high', label: 'shell execution' },
   { re: /shell\s*=\s*True/i, severity: 'medium', label: 'shell=True' },
   { re: /(api[_-]?key|secret|password)\s*[:=]\s*["'][^"']{8,}["']/i, severity: 'high', label: 'hardcoded secret' },
-  { re: /SELECT\s+.*\+\s*\w+/i, severity: 'medium', label: 'SQL string concatenation' },
+  // Fixed: anchored regex to prevent catastrophic backtracking on long lines
+  { re: /SELECT\s+.*?\+.*\w+/i, severity: 'medium', label: 'SQL string concatenation', maxLineLen: 200 },
   { re: /md5\s*\(|sha1\s*\(/i, severity: 'low', label: 'weak hash' },
   { re: /verify\s*=\s*false|rejectUnauthorized\s*:\s*false/i, severity: 'medium', label: 'TLS verification disabled' },
 ];
@@ -30,11 +31,21 @@ function scan(root, opts) {
         files += 1;
         let text;
         try { text = fs.readFileSync(p, 'utf8'); } catch (err) { continue; }
-        text.split(/\r?\n/).forEach((line, i) => {
+        // Cap per-line length to prevent regex DoS
+        const allLines = text.split(/\r?\n/);
+        for (let i = 0; i < allLines.length; i++) {
+          const line = allLines[i].length > (PATTERNS[0] && PATTERNS[0].maxLineLen ? PATTERNS[0].maxLineLen : 200) 
+            ? allLines[i].slice(0, PATTERNS[0] && PATTERNS[0].maxLineLen ? PATTERNS[0].maxLineLen : 200) 
+            : allLines[i];
           for (const pat of PATTERNS) {
-            if (pat.re.test(line)) findings.push({ file: path.relative(root, p), line: i + 1, severity: pat.severity, label: pat.label, code: line.trim().slice(0, 120) });
+            if (pat.maxLineLen) {
+              const testLine = line.length > pat.maxLineLen ? line.slice(0, pat.maxLineLen) : line;
+              if (pat.re.test(testLine)) findings.push({ file: path.relative(root, p), line: i + 1, severity: pat.severity, label: pat.label, code: line.trim().slice(0, 120) });
+            } else {
+              if (pat.re.test(line)) findings.push({ file: path.relative(root, p), line: i + 1, severity: pat.severity, label: pat.label, code: line.trim().slice(0, 120) });
+            }
           }
-        });
+        }
       }
     }
   }

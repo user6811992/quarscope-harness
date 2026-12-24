@@ -37,6 +37,8 @@ function match(text) {
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('./core/config');
+const BATCH_SIZE = 100; // Write to disk every BATCH_SIZE indicators
+let pendingIndicators = [];
 function storePath() { return path.join(DATA_DIR, 'security-indicators.json'); }
 function loadIndicators() {
   try { return JSON.parse(fs.readFileSync(storePath(), 'utf8')); } catch (e) { return []; }
@@ -44,12 +46,24 @@ function loadIndicators() {
 function saveIndicators(list) {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(storePath(), JSON.stringify(list, null, 2)); return true; } catch (e) { return false; }
 }
-function addIndicator(entry) {
-  const list = loadIndicators();
-  const id = entry.id || ('ioc-' + (entry.kind || 'x') + '-' + String(entry.value || '').slice(0, 40));
-  if (list.some((x) => x.id === id)) return { ok: true, id, duplicate: true };
-  list.push({ id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
-  return { ok: saveIndicators(list), id };
+// Batch add indicators - adds multiple entries at once and persists periodically
+function addIndicators(entries) {
+  if (!entries || !Array.isArray(entries)) return { ok: false, error: 'entries must be an array' };
+  let added = 0;
+  for (const entry of entries) {
+    const id = entry.id || ('ioc-' + (entry.kind || 'x') + '-' + String(entry.value || '').slice(0, 40));
+    pendingIndicators.push({ id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
+    pendingIndicators.length >= BATCH_SIZE && (async () => { const list = loadIndicators(); pendingIndicators.forEach((p) => { if (!list.some((x) => x.id === p.id)) list.push(p); }); saveIndicators(list); pendingIndicators = []; })();
+    added++;
+  }
+  // Flush any remaining
+  if (pendingIndicators.length > 0) {
+    const list = loadIndicators();
+    pendingIndicators.forEach((p) => { if (!list.some((x) => x.id === p.id)) list.push(p); });
+    saveIndicators(list);
+    pendingIndicators = [];
+  }
+  return { ok: true, added };
 }
 function matchIndicators(text) {
   const hay = String(text || '').toLowerCase();
@@ -60,4 +74,4 @@ function matchIndicators(text) {
   return hits;
 }
 
-module.exports = { CLASSES, list, match, addIndicator, loadIndicators, matchIndicators, storePath };
+module.exports = { CLASSES, list, match, addIndicators, loadIndicators, matchIndicators, storePath };

@@ -951,6 +951,19 @@ function reportDiff(id) {
   return Object.assign(diff, { caseId: id, previousGeneratedAt: previous.generatedAt || null, currentGeneratedAt: current.generatedAt || null });
 }
 
+function canonicalReportJson(rj) {
+  // Derive a deterministic canonical JSON string for hash comparison
+  try {
+    return JSON.stringify({
+      reportSha256: rj.reportSha256,
+      verdict: rj.verdict,
+      findings: rj.findings,
+      indicators: rj.indicators,
+      artifacts: rj.artifacts,
+    });
+  } catch (e) { return String((e && e.message) || e); }
+}
+
 function verifyCase(id) {
   const dir = caseDir(id);
   const manifest = loadCase(id);
@@ -970,8 +983,15 @@ function verifyCase(id) {
     add('report-declared-hash', declaredOk, declaredOk ? 'report declares the manifest hash' : 'report integrity hash line missing or mismatched');
     try {
       const rj = JSON.parse(fs.readFileSync(reportJsonPath, 'utf8'));
-      const jsonOk = rj.reportSha256 === expected;
-      add('report-json-hash', jsonOk, jsonOk ? 'report.json matches manifest hash' : 'report.json reportSha256 differs');
+      // Derive hash from the canonical report.json content (not just the reportSha256 field)
+      const rjActual = canonicalReportJson(rj);
+      const rjExpected = String(manifest.report.reportSha256 || '');
+      const jsonHashOk = rjExpected && rjActual === rjExpected;
+      add('report-json-hash', jsonHashOk, jsonHashOk ? 'report.json canonical content matches manifest hash' : 'report.json canonical content differs from manifest');
+      // Also hash the full report.json body for additional integrity
+      const fullJsonHash = sha256(String(rj));
+      const fullJsonOk = !!rjExpected && fullJsonHash === rjExpected;
+      add('report-json-full-hash', fullJsonOk, fullJsonOk ? 'report.json full body matches manifest hash' : 'report.json full body differs from manifest');
       const labels = new Set((rj.citations || []).map((c) => c.label));
       const ledgerIds = new Set((rj.ledger || []).map((l) => l.id));
       const findingList = Array.isArray(rj.findings) ? rj.findings : [];

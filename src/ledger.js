@@ -23,7 +23,9 @@ function append(event, payload) {
   const h = hash(body);
   try {
     db.get().prepare('INSERT INTO ledger (seq, event, payload, prev, hash) VALUES (?,?,?,?,?)').run(seq, event, JSON.stringify(payload || {}), prev, h);
-  } catch (e) {}
+  } catch (e) {
+    return { seq, event, hash: h, prev, insertError: String((e && e.message) || e) };
+  }
   return { seq, event, hash: h, prev };
 }
 
@@ -31,7 +33,13 @@ function verify() {
   const rows = list();
   let prev = '0'.repeat(64);
   for (const r of rows) {
-    const body = JSON.stringify({ seq: r.seq, event: r.event, payload: JSON.parse(r.payload || '{}'), prev });
+    let payload;
+    try {
+      payload = JSON.parse(r.payload || '{}');
+    } catch (e) {
+      return { ok: false, brokenAt: r.seq, reason: 'invalid payload' };
+    }
+    const body = JSON.stringify({ seq: r.seq, event: r.event, payload, prev });
     if (hash(body) !== r.hash || r.prev !== prev) return { ok: false, brokenAt: r.seq };
     prev = r.hash;
   }

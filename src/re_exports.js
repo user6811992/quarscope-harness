@@ -254,8 +254,10 @@ function sigmaDrafts(report, manifest) {
     for (const d of (ind.domains || [])) values.add(d);
     for (const ip of (ind.ips || [])) values.add(ip);
   }
+  // FIX: Escape newlines and control characters in case name to prevent YAML injection
+  const caseNameSafe = String(report.caseName).replace(/[\n\r\t]/g, ' ').replace(/[\x00-\x1f\x80-\xff]/g, '');
   const header = [
-    'title: "DRAFT - QuarScope RE network indicators for case ' + String(report.caseName).replace(/"/g, "'") + '"',
+    'title: "DRAFT - QuarScope RE network indicators for case ' + caseNameSafe.replace(/"/g, "'") + '"',
     'id: ' + crypto.randomUUID(),
     'status: experimental',
     'description: "Unverified draft generated from static triage indicators; map fields to your log source before deployment."',

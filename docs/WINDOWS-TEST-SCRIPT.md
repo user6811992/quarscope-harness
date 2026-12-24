@@ -1,6 +1,6 @@
 ﻿# QuarScope Harness — Windows Acceptance Test Script
 
-Target: **v1.1.0-beta.26**
+Target: **v1.1.0-beta.27**
 Installer: `QuarScope-Harness-1.1.0-beta.26-Setup.exe`
 SHA-256: `D19341503253CCBC224535EF57FB4BD1ABDC2673EA08CC7FD21EB14EEF6E6681`
 
@@ -41,7 +41,7 @@ Stop the normally installed app before starting test servers so port 3000 is fre
 - [ ] **1.2** Install with the default per-user folder `%LOCALAPPDATA%\QuarScopeHarness`; leave **Launch** checked.
 - [ ] **1.3** No PowerShell console flashes; onboarding opens in the browser.
 - [ ] **1.4** SmartScreen may warn (unsigned installer). **More info → Run anyway** is expected; mark SKIP if no prompt appears.
-- [ ] **1.5** The top bar shows `v1.1.0-beta.26`.
+- [ ] **1.5** The top bar shows `v1.1.0-beta.27`.
 - [ ] **1.6** Open **About**: version, Node version, MIT, GitHub, Buy Me a Coffee are present. The coffee link opens `buymeacoffee.com/quarscope`.
 - [ ] **1.7** Installed CLI parses and runs:
   ```powershell

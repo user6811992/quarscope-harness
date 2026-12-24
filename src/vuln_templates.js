@@ -54,6 +54,32 @@ function loadTemplates(dir) {
   return out;
 }
 
+function ssrfGuard(url, opts) {
+  // Block non-http(s) schemes
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw new Error('Blocked scheme: ' + parsed.protocol);
+    }
+    // Block localhost/private IP access
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
+      throw new Error('Blocked loopback access');
+    }
+    // Check for private IP ranges (simplified)
+    if (/^10\./test(hostname) || /^172\.(1[6-9]|2[0-9]|3[0-1])\./test(hostname) || /^192\.168\./test(hostname)) {
+      throw new Error('Blocked private IP access');
+    }
+    // Cap response size
+    if (opts && opts.maxResponseBytes) {
+      parsed.maxResponseBytes = opts.maxResponseBytes;
+    }
+    return url;
+  } catch (e) {
+    throw new Error('SSRF guard: ' + (e.message || e));
+  }
+}
+
 function substitute(s, vars) {
   return String(s || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
 }
@@ -72,7 +98,14 @@ async function runTemplate(tpl, baseUrl, opts) {
   const results = [];
   for (const req of tpl.requests) {
     for (const rawPath of req.path) {
-      const target = substitute(rawPath, { BaseURL: baseUrl, Hostname: (() => { try { return new URL(baseUrl).hostname; } catch (e) { return baseUrl; } })() });
+      let target = substitute(rawPath, { BaseURL: baseUrl, Hostname: (() => { try { return new URL(baseUrl).hostname; } catch (e) { return baseUrl; } })() });
+      // Apply SSRF guard to block unsafe URLs
+      try {
+        target = ssrfGuard(target, { maxResponseBytes: opts.maxResponseBytes });
+      } catch (e) {
+        results.push({ templateId: tpl.id, target, error: String((e && e.message) || e), matched: false });
+        continue;
+      }
       let res;
       try {
         res = await fetch(target, {
@@ -88,6 +121,10 @@ async function runTemplate(tpl, baseUrl, opts) {
       }
       let body = '';
       try { body = await res.text(); } catch (e) { body = ''; }
+      // Cap response body size to prevent DoS
+      if (opts && opts.maxResponseBytes && body.length > opts.maxResponseBytes) {
+        body = body.slice(0, opts.maxResponseBytes);
+      }
       const matcherHits = req.matchers.map((m) => matchOne(m, { status: res.status, headers: Object.fromEntries(res.headers.entries()) }, body));
       const matched = req.matchersCondition === 'and'
         ? matcherHits.length > 0 && matcherHits.every(Boolean)
