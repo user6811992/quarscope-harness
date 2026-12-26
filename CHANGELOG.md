@@ -2,6 +2,11 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.29] - 2026-12-26
+
+### Added
+- Hybrid BM25 + local dense embedding search over code chunks and memories (`src/hybrid_search.js`), with `/hybrid-search`, `/api/hybrid-search`, and a UI modal.
+
 ## [1.1.0-beta.28] - 2026-12-26
 
 ### Added

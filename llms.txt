@@ -1,6 +1,6 @@
 # QuarScope Harness — agent-readable catalog
 
-A feature-rich, local-only AI agent harness. CLI-first, offline-first. v1.1.0-beta.28.
+A feature-rich, local-only AI agent harness. CLI-first, offline-first. v1.1.0-beta.29.
 
 QuarScope RE v0.1.0-beta.1 ships in the same installer/repo: offline multi-format static triage (PE, ELF, Mach-O, scripts, ZIP, OOXML, APK/DEX, OLE, .NET metadata), verdict-first cited case reports with evidence ledger/disclosure, verifiable exports (Markdown/JSON/PDF/STIX 2.1/ATT&CK/IOC/YARA-Sigma drafts/HTML), artifact viewer, notes/timeline, folder import, case board/relations/report diff, playbook library, prompt-only read-only analyst chat, and optional user-installed analyzer adapters (YARA, DIE, capa, olevba; no bundled binaries).
 
