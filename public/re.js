@@ -320,7 +320,7 @@
     renderCase(); renderPlaybook();
     setStatus('Waiting for the local model…');
     try {
-      const r = await api('/api/chat', { method: 'POST', json: { sessionId: 're-' + state.active.id, message, readOnly: true, approvalMode: 'read-only', stream: false } });
+      const r = await api('/api/re/chat', { method: 'POST', json: { caseId: state.active.id, message } });
       state.chatReply = r.reply || '(empty reply)';
       setStatus('Reply received.', 'ok');
     } catch (e) {
