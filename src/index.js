@@ -1779,6 +1779,18 @@ async function main() {
         require('./mcp_server').createHandler()(req, res);
         return;
       }
+      if (req.method === 'GET' && req.url.split('?')[0] === '/api/hybrid-search') {
+        const u = new URL(req.url, 'http://x');
+        const q = u.searchParams.get('q') || '';
+        let root;
+        try { root = assertAllowedPath(u.searchParams.get('root') || (allowedRoots()[0] || process.cwd())); }
+        catch (e) { sendJson(res, e.status || 403, { error: String(e.message || e) }); return; }
+        const includeMemory = u.searchParams.get('includeMemory') !== '0';
+        const k = Math.max(1, Math.min(50, parseInt(u.searchParams.get('k') || '10', 10) || 10));
+        const r = require('./hybrid_search').hybridSearch({ query: q, roots: [root], k, includeMemory });
+        sendJson(res, 200, r);
+        return;
+      }
       if (req.method === 'GET' && req.url.split('?')[0] === '/api/search-sessions') {
         const q = (new URL(req.url, 'http://x').searchParams.get('q') || '').toLowerCase();
         const results = [];
@@ -2562,6 +2574,7 @@ async function main() {
           ['Models', ['/providers', '/provider-list', '/model-scan', '/models', '/cheapest <prompt>', '/cost-route', '/routing-eval']],
           ['Memory', ['/remember <text>', '/recall <q>', '/reflect', '/sremember', '/srecall', '/tremember', '/tasof', '/memory-graph', '/habits', '/geo-wake', '/mem-reindex']],
           ['Memory (graph)', ['/graph-observe', '/graph-recall', '/graph-prompt', '/mem-md-search', '/memory-hierarchy']],
+      ['Search', ['/hybrid-search <q>', '/mem-search <q>']],
           ['Governance', ['/charter', '/governance', '/constitution', '/constitution-propose', '/constitution-decide', '/policy', '/auto-rules', '/ahp-check', '/security-layers', '/identity-list']],
           ['Audit & evidence', ['/ledger-verify', '/ledger-replay', '/ledger-rewind', '/merkle-root', '/evidence-bundle', '/contract-save', '/contract-check', '/contracts', '/honesty', '/waste', '/diagnose', '/evolve']],
           ['Orchestration', ['/dag <json|file>', '/dag-runs', '/critique <text>', '/board', '/board-add', '/task-create', '/task-update', '/tasks', '/team-create', '/team-run', '/teams', '/swarm <plan>', '/schedule', '/sched-tick']],
@@ -2627,6 +2640,12 @@ async function main() {
       if (t.startsWith('/vision-test ')) { console.log(JSON.stringify(require('./vision').imageMessage(t.slice(13).trim(), []))); rl.prompt(); return; }
       if (t.startsWith('/re-index ')) { console.log(JSON.stringify(require('./re_index').search(t.slice(10).trim()), null, 2).slice(0, 1500)); rl.prompt(); return; }
       if (t === '/ast-chunks') { const c = require('./ast_chunk').chunkProject(root, 5); console.log(JSON.stringify(c.slice(0, 3), null, 2).slice(0, 1500)); rl.prompt(); return; }
+      if (t.startsWith('/hybrid-search ')) {
+        const q = t.slice(14).trim();
+        const r = require('./hybrid_search').hybridSearch({ query: q, roots: [allowedRoots()[0] || process.cwd()], k: 10 });
+        console.log(JSON.stringify(r, null, 2).slice(0, 4000));
+        rl.prompt(); return;
+      }
       if (t.startsWith('/mem-search ')) { console.log(JSON.stringify(require('./memory_rag').search(t.slice(12).trim()), null, 2).slice(0, 1500)); rl.prompt(); return; }
       if (t === '/mem-reindex') { console.log(JSON.stringify(require('./memory_rag').reindex())); rl.prompt(); return; }
       if (t.startsWith('/mem-extract ')) { console.log(JSON.stringify(await require('./memory_extract').extract([{ role: 'user', content: t.slice(13).trim() }]), null, 2).slice(0, 1200)); rl.prompt(); return; }

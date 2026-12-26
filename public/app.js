@@ -1573,9 +1573,13 @@ function App() {
 
   const [showFiles, setShowFiles] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [showHybrid, setShowHybrid] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [hybridQuery, setHybridQuery] = useState('');
+  const [hybridResults, setHybridResults] = useState([]);
+  const [hybridBusy, setHybridBusy] = useState(false);
   const [fileDir, setFileDir] = useState('');
   const [fileEntries, setFileEntries] = useState([]);
   const [fileContent, setFileContent] = useState('');
@@ -1731,6 +1735,16 @@ function App() {
       const d = await API('/api/search-sessions?q=' + encodeURIComponent(searchQuery));
       setSearchResults(d.results || []);
     } catch (e) { toast('Search failed: ' + e.message, 'error'); }
+  }
+
+  async function searchHybrid() {
+    if (!hybridQuery.trim()) return;
+    setHybridBusy(true);
+    try {
+      const d = await API('/api/hybrid-search?q=' + encodeURIComponent(hybridQuery) + '&k=10');
+      setHybridResults(d.results || []);
+    } catch (e) { toast('Hybrid search failed: ' + e.message, 'error'); }
+    finally { setHybridBusy(false); }
   }
 
   async function openFile(filePath) {
@@ -1985,6 +1999,30 @@ function App() {
             ` : searchQuery ? html`<p class="hint">No results found.</p>` : null}
             <div class="modal-actions">
               <button onClick=${() => setShowSearch(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      ` : null}
+      ${showHybrid ? html`
+        <div class="modal-backdrop" role="dialog" aria-modal="true" onClick=${() => setShowHybrid(false)}>
+          <div class="modal" style="max-width: 900px; max-height: 80vh" onClick=${(e) => e.stopPropagation()}>
+            <h2>Hybrid Code/Memory Search</h2>
+            <div class="search-bar">
+              <input value=${hybridQuery} onInput=${(e) => setHybridQuery(e.target.value)} placeholder="Search code and memory..." style="flex:1" onKeyDown=${(e) => { if (e.key === 'Enter') searchHybrid(); }} />
+              <button class="btn-primary" onClick=${searchHybrid} disabled=${hybridBusy}>${hybridBusy ? 'Searching...' : 'Search'}</button>
+            </div>
+            ${hybridResults.length > 0 ? html`
+              <div>
+                ${hybridResults.map((r) => html`
+                  <div style="padding: 8px 0; border-bottom: 1px solid var(--border)">
+                    <div style="color: var(--muted); font-size: 12px">${r.source} · ${r.path}:${r.startLine}-${r.endLine} · score ${r.score.toFixed(4)}</div>
+                    <pre style="white-space: pre-wrap; margin: 4px 0 0; max-height: 220px; overflow: auto">${escapeHtml(r.text.slice(0, 1200))}</pre>
+                  </div>
+                `)}
+              </div>
+            ` : hybridQuery ? html`<p class="hint">No results found.</p>` : null}
+            <div class="modal-actions">
+              <button onClick=${() => setShowHybrid(false)}>Close</button>
             </div>
           </div>
         </div>
@@ -2312,6 +2350,7 @@ function App() {
         <${NavButton} icon="plus" label="New chat" title="New chat (Ctrl+N)" onClick=${() => newChat()} />
         <${NavButton} icon="sessions" label="Sessions" title="Sessions (Ctrl+B)" onClick=${() => setShowSessions(true)} />
         <${NavButton} icon="search" label="Search" title="Search conversations" onClick=${() => setShowSearch(true)} />
+        <${NavButton} icon="search" label="Code/memory" title="Hybrid code/memory search" onClick=${() => setShowHybrid(true)} />
         <${NavButton} icon="split" label="Split chat" title="Second chat pane (one model slot: runs queue)" onClick=${() => {
           if (!splitChat) { setSplitChat(true); setChat2Open(true); setDockOpen(false); }
           else setChat2Open((v) => !v);
