@@ -116,7 +116,7 @@ Plan: [`docs/QUARSCOPE-ROADMAP-WAVE4.md`](docs/QUARSCOPE-ROADMAP-WAVE4.md)
 - [ ] mDNS discovery for connection profiles.
 - [ ] Performance dashboard network-phase detail and optional Prometheus/InfluxDB export (the dashboard itself exists).
 - [ ] Report-only security rules scanner for secrets and agent configs.
-- [ ] Hybrid search/embeddings for code and memory retrieval.
+- [x] Hybrid search/embeddings for code and memory retrieval (`src/hybrid_search.js`, `/hybrid-search`, `/api/hybrid-search`; local hash embeddings by default, injectable embedder).
 - [ ] Optional GitNexus MCP preset/docs (user-installed; PolyForm NC, not bundled).
 - [ ] Evaluate a narrow native JS/TS+Python impact/trace/diff code graph; only if code intelligence becomes a core feature.
 - [x] QuarScope RE triage/evidence verifier (Waves 1-2C); [ ] optional Tauri desktop shell decision and the offline P2P verification network (research).
