@@ -1,5 +1,11 @@
 // src/config_toml.js
 // Minimal TOML parser (subset) for route configuration.
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isDangerousKey(key) {
+  return DANGEROUS_KEYS.has(String(key || '').trim().toLowerCase());
+}
+
 function parse(text) {
   const result = {};
   let current = result;
@@ -11,6 +17,7 @@ function parse(text) {
     const sec = line.match(/^\[([^\]]+)\]$/);
     if (sec) {
       const path = sec[1].split('.');
+      if (path.some(isDangerousKey)) { current = {}; continue; }
       let obj = result;
       for (const p of path) {
         if (!obj[p]) obj[p] = {};
@@ -22,6 +29,7 @@ function parse(text) {
     const kv = line.match(/^([\w-]+)\s*=\s*(.*)$/);
     if (!kv) continue;
     const key = kv[1];
+    if (isDangerousKey(key)) continue;
     let val = kv[2].trim();
     // string
     if (val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1);

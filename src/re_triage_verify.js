@@ -40,6 +40,23 @@ function isFile(p) {
   try { return Boolean(p) && fs.statSync(p).isFile(); } catch (e) { return false; }
 }
 
+// Streamed multi-hash: stored samples can be hundreds of MB, so verification
+// must not load the whole file (it runs on the web/analyst event loop).
+function digestFile(filePath) {
+  const hashes = { md5: crypto.createHash('md5'), sha1: crypto.createHash('sha1'), sha256: crypto.createHash('sha256') };
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let pos = 0;
+    let n;
+    while ((n = fs.readSync(fd, chunk, 0, chunk.length, pos)) > 0) {
+      for (const h of Object.values(hashes)) h.update(chunk.subarray(0, n));
+      pos += n;
+    }
+  } finally { fs.closeSync(fd); }
+  return { md5: hashes.md5.digest('hex'), sha1: hashes.sha1.digest('hex'), sha256: hashes.sha256.digest('hex') };
+}
+
 function verifyEvidence(evidencePath, opts = {}) {
   const checks = [];
   const warnings = [];
@@ -103,9 +120,7 @@ function verifyEvidence(evidencePath, opts = {}) {
   const inputPath = opts.input || (evidence.input && evidence.input.path) || null;
   if (isFile(inputPath)) {
     try {
-      const buf = fs.readFileSync(inputPath);
-      const actual = {};
-      for (const algo of ['md5', 'sha1', 'sha256']) actual[algo] = digest(algo, buf);
+      const actual = digestFile(inputPath);
       const expected = (evidence.input && evidence.input.hashes) || {};
       const mismatches = Object.keys(actual).filter((algo) => expected[algo] && !sameHash(actual[algo], expected[algo]));
       add('input-hashes', mismatches.length === 0,

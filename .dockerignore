@@ -4,6 +4,7 @@
 data
 node_modules
 dist
+dist-*
 backups
 docs
 tests

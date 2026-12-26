@@ -174,12 +174,73 @@ async function sha256File(file) {
   return hash.digest('hex');
 }
 
-async function fetchHfJson(url, token) {
+async function fetchHfJson(url, token, opts) {
+  opts = opts || {};
+  const timeoutMs = Math.max(1000, Math.min(Number(opts.timeoutMs) || Number(opts.metadataTimeoutMs) || 15000, 120000));
   const res = await fetch(url, {
     headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) return null;
-  return res.json();
+  const text = await require('./http_utils').readCapped(res, 2 * 1024 * 1024);
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function sha256Candidate(value) {
+  const s = String(value || '').trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(s) ? s : null;
+}
+
+function expectedShaFromItem(item) {
+  if (!item) return null;
+  const candidates = [
+    item.lfs && item.lfs.oid,
+    item.lfs && item.lfs.sha256,
+    item.sha256,
+    item.oid,
+  ];
+  for (const c of candidates) {
+    const sha = sha256Candidate(c);
+    if (sha) return sha;
+  }
+  return null;
+}
+
+function safeRepoFilename(filename) {
+  const raw = String(filename || '').trim();
+  if (!raw || raw.includes('\0') || path.isAbsolute(raw) || /^[a-zA-Z]:/.test(raw) || raw.startsWith('\\\\')) {
+    throw new Error('invalid filename: ' + filename);
+  }
+  const parts = raw.split(/[\\/]+/).filter(Boolean);
+  if (!parts.length || parts.some((p) => p === '.' || p === '..')) {
+    throw new Error('invalid filename: ' + filename);
+  }
+  return parts.join(path.sep);
+}
+
+function resolveDownloadDest(filename, opts) {
+  const relFile = safeRepoFilename(filename);
+  let baseDir;
+  let dest;
+  if (opts.dest) {
+    const resolved = path.resolve(String(opts.dest));
+    let isDir = false;
+    try { isDir = fs.statSync(resolved).isDirectory(); } catch (e) {}
+    if (isDir) {
+      baseDir = resolved;
+      dest = path.resolve(baseDir, relFile);
+    } else {
+      dest = resolved;
+      baseDir = path.dirname(dest);
+    }
+  } else {
+    baseDir = path.join(os.homedir(), 'models');
+    dest = path.resolve(baseDir, relFile);
+  }
+  if (!(dest === baseDir || dest.startsWith(baseDir + path.sep))) {
+    throw new Error('download destination escapes the destination directory: ' + filename);
+  }
+  return dest;
 }
 
 async function downloadHuggingFace(repo, filename, opts) {
@@ -191,7 +252,8 @@ async function downloadHuggingFace(repo, filename, opts) {
   const hfBase = opts.hfBase || 'https://huggingface.co';
   const apiBase = opts.apiBase || 'https://huggingface.co/api/models';
   const encodedRepo = encodeRepoPath(repo);
-  const encodedFile = encodeFilePath(filename);
+  const relFile = safeRepoFilename(filename);
+  const encodedFile = relFile.split(path.sep).join('/');
   const metadataUrl = opts.metadataUrl || `${apiBase}/${encodedRepo}/tree/main/${encodedFile}`;
   const downloadUrl = opts.downloadUrl || `${hfBase}/${encodedRepo}/resolve/main/${encodedFile}`;
 
@@ -199,18 +261,15 @@ async function downloadHuggingFace(repo, filename, opts) {
   let expectedSize = null;
   let expectedSha = null;
   try {
-    const meta = await fetchHfJson(metadataUrl, token);
+    const meta = await fetchHfJson(metadataUrl, token, opts);
     const item = Array.isArray(meta) ? meta[0] : meta;
     if (item) {
       expectedSize = Number(item.size || (item.lfs && item.lfs.size) || 0) || null;
-      expectedSha = (item.lfs && item.lfs.sha256) || item.sha256 || null;
+      expectedSha = expectedShaFromItem(item);
     }
   } catch (e) { /* fall through to size-only verification */ }
 
-  let dest = opts.dest ? path.resolve(String(opts.dest)) : path.join(os.homedir(), 'models', filename);
-  try {
-    if (fs.existsSync(dest) && (await fs.promises.stat(dest)).isDirectory()) dest = path.join(dest, filename);
-  } catch (e) {}
+  const dest = resolveDownloadDest(filename, opts);
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
 
   let existing = 0;
@@ -224,8 +283,10 @@ async function downloadHuggingFace(repo, filename, opts) {
       throw new Error('existing file has the expected size but a different SHA256; use --force to replace it');
     }
   }
-  const start = existing > 0 && !opts.force ? existing : 0;
+  let start = existing > 0 && !opts.force ? existing : 0;
   if (expectedSize && start > expectedSize) throw new Error('partial file is larger than the remote file');
+  const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : (expectedSize || Number(process.env.QUARSCOPE_MODEL_DOWNLOAD_MAX_BYTES) || 200 * 1024 * 1024 * 1024);
+  const idleTimeoutMs = Math.max(5000, Math.min(Number(opts.idleTimeoutMs) || 60000, 600000));
 
   const tmp = `${dest}.part-${process.pid}-${Date.now()}`;
   const headers = { Accept: '*/*' };
@@ -234,7 +295,8 @@ async function downloadHuggingFace(repo, filename, opts) {
   const downloadStart = Date.now();
   let res;
   try {
-    res = await fetch(downloadUrl, { headers, redirect: 'follow' });
+    const fetchSignal = opts.timeoutMs ? AbortSignal.timeout(Math.max(1000, Number(opts.timeoutMs))) : undefined;
+    res = await fetch(downloadUrl, { headers, redirect: 'follow', signal: fetchSignal });
   } catch (e) {
     await fs.promises.rm(tmp, { force: true });
     throw e;
@@ -253,13 +315,27 @@ async function downloadHuggingFace(repo, filename, opts) {
     await fs.promises.rm(tmp, { force: true });
     throw new Error('download HTTP ' + res.status);
   }
+  let rangeTotal = null;
+  if (res.status === 206) {
+    const cr = String(res.headers.get('content-range') || '').trim();
+    const m = /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(cr);
+    if (!m) throw new Error('invalid Content-Range on resume response');
+    const rangeStart = Number(m[1]);
+    if (rangeStart !== start) throw new Error('Content-Range start ' + rangeStart + ' does not match requested offset ' + start);
+    if (m[3] !== '*') {
+      rangeTotal = Number(m[3]);
+      if (expectedSize && rangeTotal !== expectedSize) throw new Error('remote size changed during resume (expected ' + expectedSize + ', got ' + rangeTotal + ')');
+    }
+  }
+  let restartedFromRangeIgnore = false;
   if (res.status === 200 && start > 0) {
     // Server ignored Range; restart cleanly.
     start = 0;
+    restartedFromRangeIgnore = true;
     await fs.promises.rm(tmp, { force: true });
   }
   const remaining = Number(res.headers.get('content-length') || 0);
-  const total = res.status === 206 ? start + remaining : remaining;
+  const total = rangeTotal != null ? rangeTotal : (res.status === 206 ? start + remaining : remaining);
   let write;
   if (start > 0) {
     // Resume into a temp copy so the final rename stays atomic.
@@ -270,11 +346,15 @@ async function downloadHuggingFace(repo, filename, opts) {
   }
   let received = start;
   let lastReport = 0;
+  let lastChunkAt = Date.now();
   const onProgress = opts.onProgress || (() => {});
   const counter = new Transform({
     transform(chunk, _enc, cb) {
-      received += chunk.length;
       const now = Date.now();
+      if (now - lastChunkAt > idleTimeoutMs) return cb(new Error('download idle timeout after ' + idleTimeoutMs + 'ms'));
+      lastChunkAt = now;
+      received += chunk.length;
+      if (received > maxBytes) return cb(new Error('download exceeds maxBytes cap of ' + maxBytes + ' bytes'));
       if (now - lastReport >= 250 || (total && received >= total)) {
         lastReport = now;
         const elapsed = Math.max(0.001, (now - downloadStart) / 1000);
@@ -308,7 +388,7 @@ async function downloadHuggingFace(repo, filename, opts) {
     throw new Error('SHA256 mismatch: expected ' + expectedSha + ', got ' + sha);
   }
   if (fs.existsSync(dest)) {
-    if (!opts.force && start === 0 && existing > 0) {
+    if (!opts.force && start === 0 && existing > 0 && !restartedFromRangeIgnore) {
       await fs.promises.rm(tmp, { force: true });
       throw new Error('destination appeared while downloading; use --force to replace it');
     }

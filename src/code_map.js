@@ -6,9 +6,36 @@ const { walkFiles } = require('./indexing/codeindex');
 
 const EXT = /\.(js|ts|tsx|jsx|py|go|rs|java)$/i;
 
-function analyzeFile(file, root) {
+const IMPORT_EXTS = ['', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.py', '.go', '.rs', '.java'];
+
+function resolveImport(fromFile, spec, root) {
+  if (!spec || !spec.startsWith('.')) return null;
+  const base = path.resolve(path.dirname(fromFile), spec);
+  const rootAbs = path.resolve(root);
+  for (const ext of IMPORT_EXTS) {
+    const candidates = ext ? [base + ext] : [base, path.join(base, 'index.js'), path.join(base, 'index.ts'), path.join(base, 'index.tsx')];
+    for (const cand of candidates) {
+      const rel = path.relative(rootAbs, cand);
+      if (!rel || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) continue;
+      try { if (fs.statSync(cand).isFile()) return rel.split(path.sep).join('/'); } catch (e) {}
+    }
+  }
+  return null;
+}
+
+function analyzeFile(file, root, opts) {
+  opts = opts || {};
+  const maxBytes = Math.max(1024, Math.min(Number(opts.maxBytes) || 1024 * 1024, 16 * 1024 * 1024));
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return null; }
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return null;
+    if (st.size > maxBytes) {
+      const rel = path.relative(root, file);
+      return { path: rel, calls: [], dataFlow: [], control: [], hierarchy: [], imports: [], edges: [], truncated: true };
+    }
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) { return null; }
   const lines = text.split(/\r?\n/);
   const calls = [], dataFlow = [], control = [], hierarchy = [];
   lines.forEach((line, i) => {
@@ -20,10 +47,19 @@ function analyzeFile(file, root) {
     const ext = line.match(/\b(?:class|struct|interface)\s+(\w+)(?:\s*:\s*|\s+extends\s+)(\w+)/);
     if (ext) hierarchy.push({ line: i + 1, name: ext[1], parent: ext[2] });
   });
-  return { path: path.relative(root, file), calls: calls.slice(0, 100), dataFlow: dataFlow.slice(0, 100), control: control.slice(0, 100), hierarchy };
+  const relPath = path.relative(root, file);
+  const imports = [];
+  const importRe = /\b(?:require\s*\(|import\s+(?:[^'"]+\s+from\s+)?|import\s*\()\s*['"]([^'"]+)['"]/g;
+  let im;
+  while ((im = importRe.exec(text)) !== null && imports.length < 100) {
+    const to = resolveImport(file, im[1], root);
+    if (to && to !== relPath.split(path.sep).join('/') && !imports.includes(to)) imports.push(to);
+  }
+  const edges = imports.map((to) => ({ from: relPath.split(path.sep).join('/'), to }));
+  return { path: relPath, calls: calls.slice(0, 100), dataFlow: dataFlow.slice(0, 100), control: control.slice(0, 100), hierarchy, imports, edges };
 }
 
-function build(root, maxFiles) {
+function build(root, maxFiles, opts) {
   root = root || process.cwd();
   const files = [];
   walkFiles(root, files);
@@ -31,7 +67,7 @@ function build(root, maxFiles) {
   for (const f of files) {
     if (map.length >= (maxFiles || 200)) break;
     if (!EXT.test(f)) continue;
-    const a = analyzeFile(f, root);
+    const a = analyzeFile(f, root, opts);
     if (a) map.push(a);
   }
   return map;
