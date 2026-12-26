@@ -1358,13 +1358,13 @@ async function main() {
             const edges = [];
             const langs = new Set();
             for (const f of files) {
-              const rel = require('path').relative(projectRootPath(), f.path).split(require('path').sep).join('/');
+              // analyzeFile paths are already project-relative.
+              const rel = String(f.path || '').split(require('path').sep).join('/');
               nodes.push({ path: rel });
               const ext = require('path').extname(f.path).replace('.', '').toLowerCase();
               if (ext) langs.add(ext);
-              for (const call of f.calls || []) {
-                const target = require('path').relative(projectRootPath(), call.path || call.file || '').split(require('path').sep).join('/');
-                if (target && target !== rel) edges.push({ from: rel, to: target, kind: 'call' });
+              for (const e of f.edges || []) {
+                if (e && e.to && e.to !== rel) edges.push({ from: rel, to: String(e.to).split(require('path').sep).join('/'), kind: 'import' });
               }
             }
             const data = { nodes, edges: edges.slice(0, 4000), languages: Array.from(langs).sort(), root: projectRootPath() };

@@ -28,15 +28,20 @@ async function generate(prompt, opts) {
     outPath = path.join(require('os').tmpdir(), 'gen-' + Date.now() + '.png');
   }
 
+  const timeoutMs = Math.max(1000, Math.min(Number(opts.timeoutMs) || Number(process.env.IMAGE_GEN_TIMEOUT_MS) || 120000, 1800000));
+  const maxResponseBytes = Math.max(1024 * 1024, Math.min(Number(opts.maxResponseBytes) || 32 * 1024 * 1024, 128 * 1024 * 1024));
+  const readJson = async (res) => JSON.parse(await require('./http_utils').readCapped(res, maxResponseBytes));
+
   // Try Stable Diffusion WebUI API
   try {
     const r = await fetch(url + '/sdapi/v1/txt2img', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (r.ok) {
-      const data = await r.json();
+      const data = await readJson(r);
       if (data.images && data.images.length > 0) {
         const buf = Buffer.from(data.images[0], 'base64');
         if (buf.length > 10 * 1024 * 1024) return { ok: false, error: 'image too large' };
@@ -52,9 +57,10 @@ async function generate(prompt, opts) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, n: 1, size }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (r.ok) {
-      const data = await r.json();
+      const data = await readJson(r);
       if (data.data && data.data.length > 0) {
         const img = data.data[0];
         if (img.url) return { ok: true, url: img.url, backend: 'openai-compat' };

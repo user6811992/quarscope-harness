@@ -59,17 +59,24 @@ exec "$HERE/usr/bin/quarscope-harness" --web
 EOF
 chmod +x "$APP/AppRun"
 
+TOOL_VERSION="1.9.1"
+TOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+verify_tool() {
+  printf '%s  %s\n' "$TOOL_SHA256" "$1" | sha256sum -c - >/dev/null
+}
 if [ -n "${APPIMAGETOOL:-}" ]; then
+  if [ -n "${APPIMAGETOOL_SHA256:-}" ]; then
+    printf '%s  %s\n' "$APPIMAGETOOL_SHA256" "$APPIMAGETOOL" | sha256sum -c - >/dev/null
+  fi
   ARCH=x86_64 "$APPIMAGETOOL" "$APP" "$APPIMAGE"
 else
-  TOOL="${TMPDIR:-/tmp}/appimagetool-x86_64.AppImage"
-  if [ ! -x "$TOOL" ]; then
-    curl -fsSL -o "$TOOL" \
-      "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
-      || curl -fsSL -o "$TOOL" \
-      "https://github.com/AppImageKit/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage"
-    chmod +x "$TOOL"
-  fi
+  TOOL_DIR="$(mktemp -d)"
+  trap 'rm -rf "$TOOL_DIR"' EXIT
+  TOOL="$TOOL_DIR/appimagetool-x86_64.AppImage"
+  curl -fsSL -o "$TOOL" \
+    "https://github.com/AppImage/appimagetool/releases/download/$TOOL_VERSION/appimagetool-x86_64.AppImage"
+  verify_tool "$TOOL"
+  chmod +x "$TOOL"
   ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APP" "$APPIMAGE"
 fi
 
