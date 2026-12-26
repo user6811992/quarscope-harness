@@ -109,6 +109,8 @@ async function runAgent(opts) {
     browserTools = false,
     contextFiles = false,
     readOnly = false,
+    reAnalyst = false,
+    reCaseId = null,
     piiProtection = false,
     charter = null,
     actionGuard = false,
@@ -246,6 +248,12 @@ async function runAgent(opts) {
   tools.push({ type: 'function', function: { name: 'get_time', description: 'Current time in a timezone.', parameters: { type: 'object', properties: { timezone: { type: 'string' } } } } });
   tools.push(require('../todos').TOOL_DEF);
   tools.push(require('../skills').toolDef(projectRoot));
+  if (reAnalyst) {
+    const ra = require('../re_analyst_tools');
+    tools.push(...ra.TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })));
+    // Strict analyst subset: no coding, file, shell, memory or generic tools.
+    tools = tools.filter((t) => t.function.name.startsWith('re_analyst_'));
+  }
 
   // allowedTools/deniedTools must apply to every tool, including the ones added
   // after the registry (delegate, task, REA, skills). Otherwise a read-only stage
@@ -278,6 +286,7 @@ async function runAgent(opts) {
       return true;
     });
   }
+  if (reAnalyst) tools = tools.filter((t) => t.function.name.startsWith('re_analyst_'));
   if (browserTools) tools.push(...require('../integrations/browser').TOOLS);
   if (planMode) tools = [];
 
@@ -670,6 +679,8 @@ async function runAgent(opts) {
           } catch (e) {
             result = { ok: false, output: String(e.message || e) };
           }
+        } else if (name.startsWith('re_analyst_') && !mcpLookup.has(name)) {
+          result = require('../re_analyst_tools').invoke(name, args, { caseId: reCaseId });
         } else if (name.startsWith('rea_') || name.startsWith('ghidra_') || name.startsWith('craft_') || name.startsWith('are_')) {
           const prefix = name.slice(0, name.indexOf('_') + 1);
           result = require('../integrations/retools').runTool(prefix, name, args);

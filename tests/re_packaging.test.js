@@ -75,12 +75,16 @@ test('public RE workspace shell wires the case API, citations and read-only chat
   assert.match(js, /\/api\/re\/cases/);
   assert.match(js, /\/upload\?name=/);
   assert.match(js, /\/export\?format=/);
-  assert.match(js, /'\/api\/chat'/);
-  assert.match(js, /readOnly: true/);
-  assert.match(js, /approvalMode: 'read-only'/);
+  assert.match(js, /'\/api\/re\/chat'/);
+  assert.match(js, /caseId: state\.active\.id/);
+  assert.doesNotMatch(js, /'\/api\/chat'/);
   assert.match(js, /HarnessMarkdown\.render/);
   assert.match(js, /data-dropzone|dropzone/);
   assert.doesNotMatch(js, /localStorage/);
+  const server = read('src/index.js');
+  assert.match(server, /'\/api\/re\/chat'/);
+  assert.match(server, /reAnalyst: true/);
+  assert.match(server, /reCaseId: caseId/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /@media \(max-width: 760px\)/);
   // Wave 3A workspace features

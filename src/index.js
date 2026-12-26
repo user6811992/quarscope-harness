@@ -764,6 +764,50 @@ async function main() {
           sendJson(res, 200, { reply, toolLog: result.toolLog || [] });
           return;
         }
+        if (req.method === 'POST' && req.url.split('?')[0] === '/api/re/chat') {
+          const parsed = await readJson(req);
+          const reCases = require('./re_cases');
+          const caseId = String(parsed.caseId || '');
+          const c = reCases.getCase(caseId);
+          if (!c.ok) { sendJson(res, 404, { error: c.error || 'case not found' }); return; }
+          if (!String(parsed.message || '').trim()) { sendJson(res, 400, { error: 'message is required' }); return; }
+          const board = reCases.board(caseId);
+          const playbook = reCases.playbook(caseId, { playbook: 'static' });
+          const lines = [
+            'You are a read-only QuarScope RE analyst. Work only on the active case.',
+            'Case: ' + c.case.name + ' (' + caseId + '), status ' + c.case.status + '.',
+            'Use only the re_analyst_* tools. Do not execute samples, write files, run commands, or modify the case.',
+            'Cite artifacts as [A1] and evidence ledger ids like ev_0002. If evidence is missing, say "not observed"; do not guess.',
+            'If a built report does not exist, say so and use the available triage/board evidence; do not claim a report was built.',
+            '',
+            'Artifacts:',
+          ];
+          if (board.ok) {
+            for (const a of board.artifacts) lines.push('- ' + a.label + ' ' + a.name + ' [' + a.status + ']' + (a.status === 'triaged' ? ' score ' + a.score + '/100, ' + a.verdict : ''));
+          } else {
+            lines.push('- case board unavailable');
+          }
+          lines.push('', 'Playbook:');
+          lines.push(playbook.ok ? playbook.prompt : 'Static triage playbook is unavailable for this case.');
+          const result = await runAgent({
+            model: parsed.model || process.env.QUARSCOPE_MODEL || 'qwen4',
+            messages: [{ role: 'user', content: parsed.message }],
+            projectRoot: path.join(reCases.casesRoot(), caseId),
+            reAnalyst: true,
+            reCaseId: caseId,
+            includeCoding: false,
+            readOnly: true,
+            approvalMode: 'read-only',
+            autoApprove: false,
+            autoSkills: false,
+            contextFiles: false,
+            maxIterations: 8,
+            onEvent: () => {},
+          });
+          const reply = (result.final && result.final.final) || '';
+          sendJson(res, 200, { reply, toolLog: result.toolLog || [], usage: result.usage || null, messages: result.messages || null });
+          return;
+        }
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/rollbacks') {
           const rb = require('./rollback').list().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
           sendJson(res, 200, { rollbacks: rb });
