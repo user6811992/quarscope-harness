@@ -3,6 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 
 const ROOTS_BY_BACKEND = {
   lmstudio: [
@@ -152,9 +155,172 @@ function scan(roots, maxFiles, backend, opts) {
   return groupParts(found);
 }
 
-function huggingFacePull(repo, filename) {
-  const url = 'https://huggingface.co/' + repo + '/resolve/main/' + (filename || '');
-  return { ok: true, url, note: 'streaming download not implemented; open URL or use huggingface-cli' };
+function encodeRepoPath(repo) {
+  return String(repo).split('/').filter(Boolean).map(encodeURIComponent).join('/');
 }
 
-module.exports = { ROOTS: [], getDefaultRoots, normalizeRoots, scan, huggingFacePull };
+function encodeFilePath(filename) {
+  return String(filename).split('/').map(encodeURIComponent).join('/');
+}
+
+async function sha256File(file) {
+  const hash = crypto.createHash('sha256');
+  await new Promise((resolve, reject) => {
+    const stream = fs.createReadStream(file);
+    stream.on('error', reject);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', resolve);
+  });
+  return hash.digest('hex');
+}
+
+async function fetchHfJson(url, token) {
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function downloadHuggingFace(repo, filename, opts) {
+  opts = opts || {};
+  repo = String(repo || '').trim();
+  filename = String(filename || '').trim();
+  if (!repo || !filename) throw new Error('usage: downloadHuggingFace <repo> <filename> [dest]');
+  const token = opts.token || process.env.HF_TOKEN || '';
+  const hfBase = opts.hfBase || 'https://huggingface.co';
+  const apiBase = opts.apiBase || 'https://huggingface.co/api/models';
+  const encodedRepo = encodeRepoPath(repo);
+  const encodedFile = encodeFilePath(filename);
+  const metadataUrl = opts.metadataUrl || `${apiBase}/${encodedRepo}/tree/main/${encodedFile}`;
+  const downloadUrl = opts.downloadUrl || `${hfBase}/${encodedRepo}/resolve/main/${encodedFile}`;
+
+  // Metadata is optional: some files/repos are not LFS or the API is unavailable.
+  let expectedSize = null;
+  let expectedSha = null;
+  try {
+    const meta = await fetchHfJson(metadataUrl, token);
+    const item = Array.isArray(meta) ? meta[0] : meta;
+    if (item) {
+      expectedSize = Number(item.size || (item.lfs && item.lfs.size) || 0) || null;
+      expectedSha = (item.lfs && item.lfs.sha256) || item.sha256 || null;
+    }
+  } catch (e) { /* fall through to size-only verification */ }
+
+  let dest = opts.dest ? path.resolve(String(opts.dest)) : path.join(os.homedir(), 'models', filename);
+  try {
+    if (fs.existsSync(dest) && (await fs.promises.stat(dest)).isDirectory()) dest = path.join(dest, filename);
+  } catch (e) {}
+  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+
+  let existing = 0;
+  try { existing = (await fs.promises.stat(dest)).size; } catch (e) {}
+  if (existing > 0 && !opts.force) {
+    if (expectedSize && existing === expectedSize) {
+      const sha = await sha256File(dest);
+      if (!expectedSha || sha === expectedSha) {
+        return { ok: true, path: dest, bytes: existing, sha256: sha, repo, filename, skipped: true, resumed: false };
+      }
+      throw new Error('existing file has the expected size but a different SHA256; use --force to replace it');
+    }
+  }
+  const start = existing > 0 && !opts.force ? existing : 0;
+  if (expectedSize && start > expectedSize) throw new Error('partial file is larger than the remote file');
+
+  const tmp = `${dest}.part-${process.pid}-${Date.now()}`;
+  const headers = { Accept: '*/*' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (start > 0) headers.Range = `bytes=${start}-`;
+  const downloadStart = Date.now();
+  let res;
+  try {
+    res = await fetch(downloadUrl, { headers, redirect: 'follow' });
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true });
+    throw e;
+  }
+  if (res.status === 416) {
+    if (expectedSize && existing === expectedSize) {
+      const sha = await sha256File(dest);
+      if (!expectedSha || sha === expectedSha) {
+        return { ok: true, path: dest, bytes: existing, sha256: sha, repo, filename, skipped: true, resumed: false };
+      }
+    }
+    await fs.promises.rm(tmp, { force: true });
+    throw new Error('HTTP 416: the partial file does not match the remote file');
+  }
+  if (!res.ok || !res.body) {
+    await fs.promises.rm(tmp, { force: true });
+    throw new Error('download HTTP ' + res.status);
+  }
+  if (res.status === 200 && start > 0) {
+    // Server ignored Range; restart cleanly.
+    start = 0;
+    await fs.promises.rm(tmp, { force: true });
+  }
+  const remaining = Number(res.headers.get('content-length') || 0);
+  const total = res.status === 206 ? start + remaining : remaining;
+  let write;
+  if (start > 0) {
+    // Resume into a temp copy so the final rename stays atomic.
+    await fs.promises.copyFile(dest, tmp);
+    write = fs.createWriteStream(tmp, { flags: 'a' });
+  } else {
+    write = fs.createWriteStream(tmp, { flags: 'w' });
+  }
+  let received = start;
+  let lastReport = 0;
+  const onProgress = opts.onProgress || (() => {});
+  const counter = new Transform({
+    transform(chunk, _enc, cb) {
+      received += chunk.length;
+      const now = Date.now();
+      if (now - lastReport >= 250 || (total && received >= total)) {
+        lastReport = now;
+        const elapsed = Math.max(0.001, (now - downloadStart) / 1000);
+        const speed = received / elapsed;
+        const percent = total ? Math.min(100, Math.round((received / total) * 100)) : null;
+        onProgress({
+          received,
+          total,
+          percent,
+          speedBytesPerSec: Math.round(speed),
+          etaSec: total && total > received ? Math.max(0, Math.round((total - received) / speed)) : null,
+        });
+      }
+      cb(null, chunk);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(res.body), counter, write);
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true });
+    throw e;
+  }
+  const stat = await fs.promises.stat(tmp);
+  if (expectedSize && stat.size !== expectedSize) {
+    await fs.promises.rm(tmp, { force: true });
+    throw new Error(`size mismatch: expected ${expectedSize} bytes, got ${stat.size}`);
+  }
+  const sha = await sha256File(tmp);
+  if (expectedSha && sha !== expectedSha) {
+    await fs.promises.rm(tmp, { force: true });
+    throw new Error('SHA256 mismatch: expected ' + expectedSha + ', got ' + sha);
+  }
+  if (fs.existsSync(dest)) {
+    if (!opts.force && start === 0 && existing > 0) {
+      await fs.promises.rm(tmp, { force: true });
+      throw new Error('destination appeared while downloading; use --force to replace it');
+    }
+    await fs.promises.rm(dest);
+  }
+  await fs.promises.rename(tmp, dest);
+  return { ok: true, path: dest, bytes: stat.size, sha256: sha, repo, filename, skipped: false, resumed: start > 0 };
+}
+
+function huggingFacePull(repo, filename) {
+  const url = 'https://huggingface.co/' + repo + '/resolve/main/' + (filename || '');
+  return { ok: true, url, note: 'use downloadHuggingFace() for a resumable, verified download' };
+}
+
+module.exports = { ROOTS: [], getDefaultRoots, normalizeRoots, scan, huggingFacePull, downloadHuggingFace };
