@@ -32,4 +32,12 @@ function loadApp(name) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return null; }
 }
 
-module.exports = { withSafetyCheck, listInstalledApps, loadApp };
+function status() {
+  return {
+    inProcessModel: { available: false, reason: 'in-process model runtime is not loaded' },
+    windowsRPA: { available: false, reason: 'Windows RPA adapter is not available on this platform' },
+    platform: process.platform,
+  };
+}
+
+module.exports = { withSafetyCheck, listInstalledApps, loadApp, status };

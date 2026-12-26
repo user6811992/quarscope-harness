@@ -1,7 +1,7 @@
 ﻿# QuarScope Harness — Windows Acceptance Test Script
 
 Target: **v1.1.0-beta.27**
-Installer: `QuarScope-Harness-1.1.0-beta.26-Setup.exe`
+Installer: `QuarScope-Harness-1.1.0-beta.27-Setup.exe`
 SHA-256: `D19341503253CCBC224535EF57FB4BD1ABDC2673EA08CC7FD21EB14EEF6E6681`
 
 The matching `.sha256` sidecar published with the same GitHub release is the

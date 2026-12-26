@@ -27,7 +27,7 @@ async function recon(root) {
   return { root, files: files.length, byExt, languages: Object.keys(byExt) };
 }
 
-async function candidates(root) {
+async function candidates(root, opts) {
   const out = [];
   const secrets = require('./secret_verify');
   const vuln = require('./vuln_scan');
@@ -99,7 +99,7 @@ async function run(root, opts) {
   opts = opts || {};
   const started = Date.now();
   const r = await recon(root);
-  const cands = await candidates(root);
+  const cands = await candidates(root, opts);
   const v = verify(cands);
   const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
   for (const c of v.confirmed) {

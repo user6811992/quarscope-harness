@@ -45,7 +45,7 @@ function scanTool(tool) {
   const MAX_NAME_LENGTH = 256;
   const cappedName = name.length > MAX_NAME_LENGTH ? name.slice(0, MAX_NAME_LENGTH) : name;
   for (const k of KNOWN_TOOLS) {
-    if (cappedName.length >= 4 && Math.abs(cappedName.length - k.length) <= 1 && levenshtein(cappedName, k) <= 1) issues.push({ type: 'typosquatting', detail: cappedName + ' is 1 edit from ' + k });
+    if (cappedName.length >= 4 && cappedName !== k && Math.abs(cappedName.length - k.length) <= 1 && levenshtein(cappedName, k) <= 1) issues.push({ type: 'typosquatting', detail: cappedName + ' is 1 edit from ' + k });
   }
   // suspicious parameter names (OpenAPI `parameters` or MCP `inputSchema`)
   const props = Object.assign({}, (f.parameters && f.parameters.properties) || {}, (f.inputSchema && f.inputSchema.properties) || {});

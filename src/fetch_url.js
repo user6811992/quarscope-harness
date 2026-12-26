@@ -1,6 +1,7 @@
 // src/fetch_url.js
 // Dedicated fetch tool with HTML→Markdown conversion (modelcontextprotocol/servers "Fetch").
 const { fromUrl } = require('./markdown_extract');
+const { OFFLINE } = require('./core/config');
 
 function normalizeUrl(url) {
   const v = require('./url_validate').validate(url);

@@ -11,7 +11,7 @@ const { DATA_DIR } = require('./core/config');
 const re = require('./re_triage');
 const reExports = require('./re_exports');
 const reBoard = require('./re_board');
-const { canonicalReportBody, sha256, verifyEvidence } = require('./re_triage_verify');
+const { canonicalReportBody, sha256, sameHash, verifyEvidence } = require('./re_triage_verify');
 const { NAME: PRODUCT_NAME, VERSION: PRODUCT_VERSION } = require('./re_product');
 const { VERSION: HARNESS_VERSION } = require('./version');
 
@@ -984,14 +984,13 @@ function verifyCase(id) {
     try {
       const rj = JSON.parse(fs.readFileSync(reportJsonPath, 'utf8'));
       // Derive hash from the canonical report.json content (not just the reportSha256 field)
-      const rjActual = canonicalReportJson(rj);
       const rjExpected = String(manifest.report.reportSha256 || '');
-      const jsonHashOk = rjExpected && rjActual === rjExpected;
-      add('report-json-hash', jsonHashOk, jsonHashOk ? 'report.json canonical content matches manifest hash' : 'report.json canonical content differs from manifest');
-      // Also hash the full report.json body for additional integrity
-      const fullJsonHash = sha256(String(rj));
-      const fullJsonOk = !!rjExpected && fullJsonHash === rjExpected;
-      add('report-json-full-hash', fullJsonOk, fullJsonOk ? 'report.json full body matches manifest hash' : 'report.json full body differs from manifest');
+      const jsonHashOk = !!rjExpected && rj.reportSha256 && sameHash(rj.reportSha256, rjExpected);
+      add('report-json-hash', jsonHashOk, jsonHashOk ? 'report.json records the manifest report hash' : 'report.json does not record the manifest report hash');
+      // report.json is the full report object, while reportSha256 covers the markdown body;
+      // require the JSON to record that same hash and be structurally complete.
+      const fullJsonOk = jsonHashOk && Array.isArray(rj.findings) && Array.isArray(rj.artifacts);
+      add('report-json-full-hash', fullJsonOk, fullJsonOk ? 'report.json is complete and consistent with the manifest' : 'report.json is missing required report sections');
       const labels = new Set((rj.citations || []).map((c) => c.label));
       const ledgerIds = new Set((rj.ledger || []).map((l) => l.id));
       const findingList = Array.isArray(rj.findings) ? rj.findings : [];

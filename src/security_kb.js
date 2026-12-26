@@ -65,6 +65,7 @@ function addIndicators(entries) {
   }
   return { ok: true, added };
 }
+function addIndicator(entry) { return addIndicators([entry]); }
 function matchIndicators(text) {
   const hay = String(text || '').toLowerCase();
   const hits = [];
@@ -74,4 +75,4 @@ function matchIndicators(text) {
   return hits;
 }
 
-module.exports = { CLASSES, list, match, addIndicators, loadIndicators, matchIndicators, storePath };
+module.exports = { CLASSES, list, match, addIndicators, addIndicator, loadIndicators, matchIndicators, storePath };

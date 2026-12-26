@@ -28,11 +28,11 @@ function extract(text, opts) {
   if (textStr.length > maxBytes) {
     // Trim and log: only scan first maxBytes
     // eslint-disable-next-line no-console
-    console.log(`[ioc_import] Input text truncated from ${textStr.length} to ${maxBytes} bytes`);
+    console.error(`[ioc_import] Input text truncated from ${textStr.length} to ${maxBytes} bytes`);
     // Use truncated version for pattern matching
     // We'll pass a flag to indicate truncation
   }
-  const out = { md5: [], sha1: [], sha256: [], ipv4: [], domain: [], url: [], cve: [] };
+  const out = { md5: [], sha1: [], sha256: [], ipv4: [], domain: [], url: [], cve: [], hash64: [], hash40: [], hash32: [] };
   const seen = new Set();
   for (const [kind, re] of Object.entries(PATTERNS)) {
     if (opts.kinds && !opts.kinds.includes(kind)) continue;
