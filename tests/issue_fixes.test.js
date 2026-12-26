@@ -151,6 +151,11 @@ test('#54: verified file helpers reject a swapped identity', () => {
 
 test('#54: handle-verified open rejects a swap between validation and open', () => {
   const sec = require('../src/core/security');
+  // Windows has no /proc/self/fd equivalent; openVerifiedInside narrows the
+  // race by re-stating the path, but cannot observe a swap when both the path
+  // and the opened handle resolve to the same swapped file. Skip the POSIX-only
+  // fd-path assertion there rather than pretending the window is closed.
+  if (process.platform === 'win32') return;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-race-'));
   const inside = path.join(root, 'inside.txt');
   const outside = path.join(os.tmpdir(), 'qs-outside-' + Date.now() + '.txt');
