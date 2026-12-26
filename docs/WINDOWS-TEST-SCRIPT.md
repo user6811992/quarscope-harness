@@ -31,7 +31,7 @@ Set-Content C:\qs-outside\secret.txt 'OUTSIDE-SECRET'
 cmd /c mklink /J C:\qs-test\linkout C:\qs-outside
 ```
 
-Prerequisites: Windows 11 x64, Node.js **22.13+**, the beta.26 installer, and optionally a local GGUF/backend.
+Prerequisites: Windows 11 x64, Node.js **22.13+**, the beta.29 installer, and optionally a local GGUF/backend.
 
 Stop the normally installed app before starting test servers so port 3000 is free.
 
@@ -47,7 +47,7 @@ Stop the normally installed app before starting test servers so port 3000 is fre
   ```powershell
   & "$env:LOCALAPPDATA\QuarScopeHarness\quarscope-harness.cmd" --version
   ```
-  Expect `1.1.0-beta.26`, not `was unexpected at this time`.
+  Expect `1.1.0-beta.29`, not `was unexpected at this time`.
 - [ ] **1.8** On that first CLI launch, optional dependencies install:
   ```powershell
   Test-Path "$env:LOCALAPPDATA\QuarScopeHarness\.deps-ok"
@@ -313,7 +313,7 @@ npm run check:version
 Copy this into the issue/report:
 
 ```text
-Build: 1.1.0-beta.26
+Build: 1.1.0-beta.29
 Installer SHA-256: CB8E3FB10D438F467DF08B711FBC47257651570EAAD01D09BD4D87AD4E4B2071
 Machine: Windows 11 <build>, Node <version>, backend <name>
 Hardware: Intel Arc A770 <VRAM>, Ryzen 7 5800XT, <RAM> GB DDR4

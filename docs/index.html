@@ -4,10 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>QuarScope Harness — local-first agent harness for reverse engineering</title>
-<meta name="description" content="A local-first AI agent harness for reverse engineering and coding. Runs your own model, keeps files on disk, and asks before it writes or executes. MIT licensed." />
+<meta name="description" content="A local-first AI agent harness for reverse engineering and coding. Runs your own model, keeps files on disk, asks before it writes or executes, and combines lexical and semantic search over code and memory. MIT licensed." />
 <meta name="theme-color" content="#0d1117" />
 <meta property="og:title" content="QuarScope Harness" />
-<meta property="og:description" content="Local-first agent harness for reverse engineering. Approvals, undoable writes, model scanning and RE tooling — on your machine." />
+<meta property="og:description" content="Local-first agent harness for reverse engineering. Approvals, undoable writes, model scanning, hybrid code/memory retrieval and RE tooling — on your machine." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="QuarScope Harness" />
 <meta property="og:url" content="https://quarscope.com/" />
@@ -49,7 +49,7 @@
       "name": "QuarScope Harness",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Windows, Linux, macOS",
-      "description": "Local-first AI agent harness for reverse engineering and coding, with the optional QuarScope RE case workspace for offline static triage and cited, verifiable reports.",
+      "description": "Local-first AI agent harness for reverse engineering and coding, with hybrid code/memory retrieval, the optional QuarScope RE case workspace for offline static triage and cited, verifiable reports.",
       "url": "https://quarscope.com/",
       "downloadUrl": "https://github.com/user6811992/quarscope-harness/releases",
       "codeRepository": "https://github.com/user6811992/quarscope-harness",
@@ -327,7 +327,7 @@
       <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness/releases">All releases</a>
       <a class="btn btn-secondary" href="https://github.com/user6811992/quarscope-harness">View source</a>
     </div>
-    <p class="hero-meta">Windows installer · Linux AppImage / .deb · npm · MIT · <span data-size-windows>3.8 MB</span></p>
+    <p class="hero-meta">Windows installer · Linux AppImage / .deb · npm · MIT · <span data-size-windows>4.0 MB</span></p>
 
     <figure class="hero-shot">
       <div class="shot-frame">
@@ -384,6 +384,11 @@
         <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 01-4 4H8l-5 3V7a4 4 0 014-4h10a4 4 0 014 4z"/><path d="M8 9h8M8 13h5"/></svg></span>
         <h3>Sessions that survive</h3>
         <p>Compaction with a retrievable archive, session search, two chat panes and plans stored outside the context window.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16M4 19l6-6M20 5l-6 6"/></svg></span>
+        <h3>Hybrid code/memory retrieval</h3>
+        <p>BM25 lexical search fused with local dense embeddings over code chunks and memories, exposed through <code>/hybrid-search</code>, an API, and a UI modal. Works offline by default; a real embedder can be plugged in later.</p>
       </article>
       <article class="feature">
         <span class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg></span>
@@ -450,7 +455,7 @@
       <figure>
         <a href="screenshots/about.jpg" aria-label="Open the About screenshot at full size">
           <img src="screenshots/about.jpg" width="1000" height="700" loading="lazy"
-               alt="About panel showing version 1.1.0-beta.8, Node runtime, MIT license, GitHub link and Buy Me a Coffee button." />
+               alt="About panel showing the version, Node runtime, MIT license, GitHub link and support links." />
         </a>
         <figcaption><strong>About.</strong> Version, runtime, license, source and support links in one place — reachable from the top-bar badge. <a href="screenshots/about.jpg">Full size</a></figcaption>
       </figure>
@@ -485,7 +490,7 @@
         <h3>Windows</h3>
         <ol>
           <li>Install <a href="https://nodejs.org/dist/v22.13.0/node-v22.13.0-x64.msi">Node.js 22.13+</a>.</li>
-          <li>Download the <a data-download-windows href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.29">installer</a> (<span data-size-windows>3.8 MB</span>).</li>
+          <li>Download the <a data-download-windows href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.29">installer</a> (<span data-size-windows>4.0 MB</span>).</li>
           <li>Launch from the Start menu and complete the first-run wizard.</li>
         </ol>
         <pre><code>QuarScope-Harness-*-Setup.exe</code></pre>
@@ -493,7 +498,7 @@
       <article class="quick-card">
         <h3>Linux</h3>
         <ol>
-          <li>Download the <a data-download-appimage href="https://github.com/user6811992/quarscope-harness/releases">AppImage</a> (<span data-size-appimage>27.7 MB</span>) or the <a data-download-deb href="https://github.com/user6811992/quarscope-harness/releases">.deb</a> (<span data-size-deb>22.5 MB</span>).</li>
+          <li>Download the <a data-download-appimage href="https://github.com/user6811992/quarscope-harness/releases">AppImage</a> (<span data-size-appimage>28.2 MB</span>) or the <a data-download-deb href="https://github.com/user6811992/quarscope-harness/releases">.deb</a> (<span data-size-deb>22.9 MB</span>).</li>
           <li>Make the AppImage executable and run it.</li>
           <li>Point the wizard at your local backend.</li>
         </ol>
@@ -629,7 +634,7 @@ quarscope-harness --web</code></pre>
       </div>
     </div>
     <div class="footer-meta">
-      <p>QuarScope Harness <span data-version>v1.1.0-beta.29</span> · <span data-release-date>December 23, 2026</span></p>
+      <p>QuarScope Harness <span data-version>v1.1.0-beta.29</span> · <span data-release-date>December 26, 2026</span></p>
       <p><a data-release-page href="https://github.com/user6811992/quarscope-harness/releases/tag/v1.1.0-beta.29">Release notes</a></p>
     </div>
   </div>
