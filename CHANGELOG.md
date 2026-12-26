@@ -2,6 +2,17 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.28] - 2026-12-26
+
+### Added
+- Resumable Hugging Face downloads with size/SHA256 verification, atomic rename, progress, and `/hf-pull` download mode.
+- Per-step and per-message token usage/timestamps in agent runs and the chat UI.
+- Real lockfile audit via `dependency_audit` (npm/OSV for npm, Cargo, pip, pyproject).
+- Read-only RE analyst tool subset (`/api/re/chat`) with case, artifact, timeline, report, board, playbook, and verify tools.
+
+### Changed
+- `package_guard.auditLockfile` now delegates to the real dependency audit instead of the offline stub.
+
 ## [1.1.0-beta.27] - 2026-12-23
 
 ### Fixed

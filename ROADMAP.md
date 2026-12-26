@@ -3,7 +3,7 @@
 Tracked milestones. Checkboxes are the source of truth; update as work lands.
 
 ## Public beta — release plan
-Current: **v1.1.0-beta.27** - Windows installer, Linux AppImage and `.deb`, Docker, npm, and Pages docs. See [CHANGELOG.md](CHANGELOG.md) for what shipped.
+Current: **v1.1.0-beta.28** - Windows installer, Linux AppImage and `.deb`, Docker, npm, and Pages docs. See [CHANGELOG.md](CHANGELOG.md) for what shipped.
 
 ### Next
 - [x] Hide the Windows launcher console window (the shortcut currently flashes PowerShell before the app opens).
@@ -127,7 +127,7 @@ Plan: [`docs/QUARSCOPE-ROADMAP-WAVE4.md`](docs/QUARSCOPE-ROADMAP-WAVE4.md)
 - [x] Automated installer smoke test for QuarScope RE on Windows CI (silent install, CLI, `/re.html`, silent uninstall) — `re-check.yml` / `scripts/smoke-re-installer.ps1`; [ ] Harness installer smoke test on a Windows CI runner (script exists and passed locally on beta.22; CI wiring remains).
 
 ## Status & next
-- **Shipped:** v0.1-v1.0.12, plus public beta v1.1.0-beta.27 (QuarScope Harness + QuarScope RE v0.1.0-beta.1). See git history / CHANGELOG.md for per-version detail. The harness now has a polished, user-friendly GUI with streaming chat, model discovery, file browser, session search, conversation export, multi-model comparison, TUI, LSP, browser automation, reverse engineering, observability, and a full security/audit suite.
+- **Shipped:** v0.1-v1.0.12, plus public beta v1.1.0-beta.28 (QuarScope Harness + QuarScope RE v0.1.0-beta.1). See git history / CHANGELOG.md for per-version detail. The harness now has a polished, user-friendly GUI with streaming chat, model discovery, file browser, session search, conversation export, multi-model comparison, TUI, LSP, browser automation, reverse engineering, observability, and a full security/audit suite.
 - **Roadmap is edited as work lands** — completed items are checked off or recorded in Completed milestones; the archived sweep below is unscheduled reference, not a commitment.
 - [x] Persistent shell state — SQLite-backed state persistence implemented (buffer, exit code, session tracking); cross-call survival via .quarscope/ shell-state.db
 - [x] Shared resource broker — Local JSON-based broker with persistence (src/resource_broker.js); Redis-compatible API; fallback when Redis unavailable
