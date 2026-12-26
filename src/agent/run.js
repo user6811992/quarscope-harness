@@ -211,6 +211,9 @@ async function runAgent(opts) {
     const kept = others.slice(compactMod.roundSafeStart(others, others.length - maxHistory));
     msgs = [...systemMsgs, ...kept];
   }
+  // Stamp timestamps and keep a clean user/assistant transcript for session persistence.
+  msgs = msgs.map((m) => Object.assign({}, m, { timestamp: m.timestamp || new Date().toISOString() }));
+  const conversationMessages = () => msgs.filter((m) => m.role === 'user' || (m.role === 'assistant' && !m.tool_calls));
 
   // merge MCP tools into externalTools
   const mergedExternal = Object.assign({}, externalTools);
@@ -306,6 +309,7 @@ async function runAgent(opts) {
   } catch (e) {}
 
   let totalTokens = 0;
+  const usageSteps = [];
   let subagentCount = 0;
   let iterations = 0;
   const MAX_ITERS = maxIterations || 25;
@@ -344,10 +348,10 @@ async function runAgent(opts) {
           const d = r && r.data ? r.data : r;
           const m = (d && d.message) || {};
           if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-          return { final: { type: 'done', final: m.content || '', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+          return { final: { type: 'done', final: m.content || '', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
         } catch (e) {}
         if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-        return { final: { type: 'done', final: '(stopped)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+        return { final: { type: 'done', final: '(stopped)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
       }
     }
     iterations += 1;
@@ -394,15 +398,22 @@ async function runAgent(opts) {
         throw err;
       }
       if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-      return { final: { type: 'done', final: 'error: ' + ((lastErr && (lastErr.message || lastErr)) || 'all models failed'), toolLog, trace: tracer ? tracer.toJSON() : null }, toolLog };
+      return { final: { type: 'done', final: 'error: ' + ((lastErr && (lastErr.message || lastErr)) || 'all models failed'), toolLog, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
     }
     await hooks.run('afterModel', { response: resp, iteration: iterations });
     const data = resp && resp.data ? resp.data : resp;
-    await hooks.run('PostModelCall', { responseId: (data && data.id) || null, model, durationMs: 0, turnType: iterations === 1 ? 'initial' : 'tool_round', turnNumber: iterations, usage: { inputTokens: data.prompt_eval_count || 0, outputTokens: data.eval_count || 0 } });
+    const callUsage = {
+      prompt: data.prompt_eval_count || 0,
+      generated: data.eval_count || 0,
+      total: (data.prompt_eval_count || 0) + (data.eval_count || 0),
+      at: new Date().toISOString(),
+    };
+    usageSteps.push(callUsage);
+    await hooks.run('PostModelCall', { responseId: (data && data.id) || null, model, durationMs: 0, turnType: iterations === 1 ? 'initial' : 'tool_round', turnNumber: iterations, usage: { inputTokens: callUsage.prompt, outputTokens: callUsage.generated } });
     const msg = (data && data.message) || {};
     let toolCalls = msg.tool_calls;
     const thinking = msg.thinking || msg.reasoning_content || '';
-    totalTokens += (data.prompt_eval_count || 0) + (data.eval_count || 0);
+    totalTokens += callUsage.total;
     totalTokensRef = totalTokens;
     if (iterSpan) tracer.endSpan(iterSpan, { tokens: data.eval_count || 0 });
 
@@ -427,6 +438,7 @@ async function runAgent(opts) {
         const check = gr.checkOutput(finalText, guardrails.output === true ? {} : guardrails.output);
         if (!check.safe) finalText = '(blocked by output guardrail: ' + check.hits.join(', ') + ')';
       }
+      msgs.push({ role: 'assistant', content: finalText, timestamp: new Date().toISOString(), usage: { ...callUsage, total: totalTokens, steps: usageSteps } });
       if (stateAccessor && typeof stateAccessor.save === 'function') { try { await stateAccessor.save({ messages: msgs, toolLog, totalTokens }); } catch (e) {} }
       if (autoCommit && toolLog.length > 0) { try { const r = require('../git_integration').autoCommit(projectRoot, 'auto: agent changes'); if (r.ok && !r.skipped) finalText += '\n\n[auto-commit] ' + (r.output || 'committed'); } catch (e) {} }
       capture(finalText);
@@ -434,15 +446,15 @@ async function runAgent(opts) {
       try { require('../ledger').append('run_complete', { model, prompt: String((messages || [])[0]?.content || '').slice(0, 200), final: String(finalText).slice(0, 500), tools: toolLog.length }); } catch (e) {}
       await hooks.run('SessionEnd', { reason: 'complete', totalUsage: { totalTokens } });
       if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-      return { final: { type: 'done', final: finalText, thinking, toolLog, tokenStats: { prompt: data.prompt_eval_count || 0, generated: data.eval_count || 0, total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+      return { final: { type: 'done', final: finalText, thinking, toolLog, tokenStats: { prompt: callUsage.prompt, generated: callUsage.generated, total: totalTokens, steps: usageSteps }, usage: { total: totalTokens, steps: usageSteps }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
     }
 
     if (tokenBudgetTotal > 0 && totalTokens > tokenBudgetTotal) {
       if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-      return { final: { type: 'done', final: '(token budget exceeded)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+      return { final: { type: 'done', final: '(token budget exceeded)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
     }
 
-    msgs.push({ role: 'assistant', content: msg.content || '', tool_calls: toolCalls });
+    msgs.push({ role: 'assistant', content: msg.content || '', tool_calls: toolCalls, timestamp: new Date().toISOString(), usage: { ...callUsage, total: totalTokens, steps: usageSteps } });
 
     // The tool schemas sent to the model are a suggestion; the same allow/deny
     // set must be enforced at execution time (a model can emit any tool name).
@@ -841,7 +853,7 @@ async function runAgent(opts) {
       const stopVerdict = verdicts.find((v) => v.action === 'stop');
       if (stopVerdict) {
         if (tracer) { try { tracer.persist(dbModule.get()); tracer.exportOtel(); } catch (e) {} }
-        return { final: { type: 'done', final: '(doom loop stopped)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+        return { final: { type: 'done', final: '(doom loop stopped)', toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
       }
       if (verdicts.some((v) => v.action === 'block')) {
         msgs.push({ role: 'system', content: 'Doom loop detected: repeated identical tool calls. Change your approach.' });
@@ -921,7 +933,7 @@ async function runAgent(opts) {
   }
   onEvent({ type: 'done', final: exhaustedText, toolLog });
   capture(exhaustedText);
-  return { final: { type: 'done', final: exhaustedText, toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog };
+  return { final: { type: 'done', final: exhaustedText, toolLog, tokenStats: { total: totalTokens }, trace: tracer ? tracer.toJSON() : null }, toolLog, messages: conversationMessages(), usage: { total: totalTokens, steps: usageSteps } };
 }
 
 module.exports = { runAgent, isSmallTalk, isIdentityQuestion };

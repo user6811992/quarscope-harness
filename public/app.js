@@ -1098,7 +1098,7 @@ function App() {
       try {
         const d = await API('/api/sessions?id=' + encodeURIComponent(currentSession));
         if (d && Array.isArray(d.messages)) {
-          setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content })));
+          setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, usage: m.usage })));
         }
       } catch (e) {}
       updateCtx(currentSession);
@@ -1231,6 +1231,16 @@ function App() {
               throw new Error(data.message || 'stream error');
             } else if (data.type === 'done') {
               if (data.toolLog) setToolLog(data.toolLog);
+              if (data.messages && Array.isArray(data.messages)) {
+                setMessages(data.messages.map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, usage: m.usage })));
+              } else if (data.usage) {
+                setMessages((m) => {
+                  const updated = [...m];
+                  const last = updated[updated.length - 1];
+                  if (last && last.role === 'assistant') updated[updated.length - 1] = Object.assign({}, last, { usage: data.usage });
+                  return updated;
+                });
+              }
               const reply = String(data.reply || '');
               // Fall back to the authoritative reply if no token frames arrived.
               if (!fullReply && reply) {
@@ -1665,7 +1675,7 @@ function App() {
   useEffect(() => {
     if (!splitChat || chat2Messages.length > 0) return;
     API('/api/sessions?id=' + encodeURIComponent(chat2Session)).then((d) => {
-      if (d && Array.isArray(d.messages)) setChat2Messages(d.messages.map((m) => ({ role: m.role, content: m.content })));
+      if (d && Array.isArray(d.messages)) setChat2Messages(d.messages.map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, usage: m.usage })));
     }).catch(() => {});
   }, [splitChat]);
   const [sandboxCode, setSandboxCode] = useState('');
@@ -1960,7 +1970,7 @@ function App() {
                     try {
                       const d = await API('/api/sessions?id=' + encodeURIComponent(r.sessionId));
                       setCurrentSession(r.sessionId);
-                      setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content })));
+                      setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, usage: m.usage })));
                       updateCtx(r.sessionId);
                       setShowSearch(false);
                       toast('Loaded session: ' + r.sessionId, 'success');
@@ -2291,7 +2301,7 @@ function App() {
         try {
           const d = await API('/api/sessions?id=' + encodeURIComponent(s.id));
           setCurrentSession(s.id);
-          setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content })));
+          setMessages((d.messages || []).map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, usage: m.usage })));
           updateCtx(s.id);
           toast('Loaded session: ' + (s.title || s.id), 'success');
         } catch (e) { toast('Load failed: ' + e.message, 'error'); }
@@ -2352,6 +2362,7 @@ function App() {
           ${messages.map((m) => html`
             <div class=${'msg ' + m.role}>
               <div class="bubble" dangerouslySetInnerHTML=${{ __html: m.role === 'assistant' && window.HarnessMarkdown ? window.HarnessMarkdown.render(m.content) : escapeHtml(m.content) }}></div>
+              ${(m.timestamp || m.usage) ? html`<div class="msg-meta">${m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : ''}${m.usage ? ` · ${(m.usage.prompt || 0)} in / ${(m.usage.generated || 0)} out` : ''}</div>` : null}
               <div class="msg-actions">
                 <${CopyButton} text=${m.content} className="msg-copy" title="Copy message" />
               </div>

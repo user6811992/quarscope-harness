@@ -48,6 +48,7 @@ body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Ro
 .msg.user { align-self: flex-end; }
 .msg.assistant { align-self: flex-start; }
 .msg-actions { display: flex; gap: 6px; margin-top: 4px; }
+.msg-meta { font-size: 11px; color: var(--muted); margin-top: 3px; opacity: 0.9; }
 .msg.user .msg-actions { justify-content: flex-end; }
 .msg-copy { opacity: 0.55; }
 .msg:hover .msg-copy, .msg-copy:focus { opacity: 1; }

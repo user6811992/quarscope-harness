@@ -717,10 +717,10 @@ async function main() {
                 approvalHandler: (toolName, toolArgs) => requestApproval(sid, toolName, toolArgs, writeEvent),
               });
               const reply = (result.final && result.final.final) || fullReply;
-              const updated = history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
+              const updated = Array.isArray(result.messages) && result.messages.length ? result.messages : history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
               rememberSession(sid, updated);
               sessionToolLogs.set(sid, result.toolLog || []);
-              writeEvent({ type: 'done', reply, toolLog: result.toolLog || [] });
+              writeEvent({ type: 'done', reply, toolLog: result.toolLog || [], usage: result.usage || null, messages: result.messages || null });
             } catch (err) {
               try { require('./core/logger').info('chat run failed', { aborted: ac.signal.aborted, error: String((err && err.message) || err) }); } catch (e) {}
               // Headers already sent: emit an SSE error frame instead of a JSON 500.
@@ -757,11 +757,11 @@ async function main() {
             approvalHandler: async () => false,
           }).finally(() => inflight.delete(sid));
           const reply = (result.final && result.final.final) || '';
-          const updated = history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
+          const updated = Array.isArray(result.messages) && result.messages.length ? result.messages : history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
           rememberSession(sid, updated);
           sessionToolLogs.set(sid, result.toolLog || []);
           sessionUpdated.set(sid, new Date().toISOString());
-          sendJson(res, 200, { reply, toolLog: result.toolLog || [] });
+          sendJson(res, 200, { reply, toolLog: result.toolLog || [], usage: result.usage || null, messages: result.messages || null });
           return;
         }
         if (req.method === 'POST' && req.url.split('?')[0] === '/api/re/chat') {
@@ -2631,7 +2631,23 @@ async function main() {
       if (t === '/mem-reindex') { console.log(JSON.stringify(require('./memory_rag').reindex())); rl.prompt(); return; }
       if (t.startsWith('/mem-extract ')) { console.log(JSON.stringify(await require('./memory_extract').extract([{ role: 'user', content: t.slice(13).trim() }]), null, 2).slice(0, 1200)); rl.prompt(); return; }
       if (t === '/model-scan') { console.log(JSON.stringify(require('./model_discovery').scan(), null, 2).slice(0, 1800)); rl.prompt(); return; }
-      if (t.startsWith('/hf-pull ')) { console.log(JSON.stringify(require('./model_discovery').huggingFacePull(t.slice(9).trim()))); rl.prompt(); return; }
+      if (t.startsWith('/hf-pull ')) {
+        const parts = t.slice(9).trim().split(/\s+/);
+        if (parts.length < 2) { console.log('Usage: /hf-pull <repo> <filename> [dest-file]'); rl.prompt(); return; }
+        const [repo, filename, ...rest] = parts;
+        const dest = rest.length ? rest.join(' ') : undefined;
+        let lastPct = -1;
+        const r = await require('./model_discovery').downloadHuggingFace(repo, filename, {
+          dest,
+          onProgress: (p) => {
+            const pct = p.percent == null ? 0 : p.percent;
+            if (pct !== lastPct && (pct % 10 === 0 || pct === 100)) { lastPct = pct; process.stderr.write(`\r[hf-pull] ${pct}%`); }
+          },
+        });
+        process.stderr.write('\n');
+        console.log(JSON.stringify(r, null, 2));
+        rl.prompt(); return;
+      }
       if (t.startsWith('/lenient ')) { console.log(JSON.stringify(require('./lenient_parse').parse(t.slice(9).trim()), null, 2)); rl.prompt(); return; }
       if (t.startsWith('/url-check ')) { console.log(JSON.stringify(require('./url_validate').validate(t.slice(11).trim()))); rl.prompt(); return; }
       if (t === '/default-skills') { console.log(JSON.stringify(require('./default_skills').list(), null, 2)); rl.prompt(); return; }

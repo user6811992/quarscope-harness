@@ -2,6 +2,9 @@
 // Advisory supply-chain policy check for install commands: static policy check
 // for `npm install` / `pip install` / `cargo add`, plus a post-install audit helper.
 // Never executes anything itself; callers must apply the returned decision.
+const fs = require('fs');
+const path = require('path');
+const { auditProject } = require('./dependency_audit');
 const BUILTIN_DENY = [
   'event-stream',        // historical supply-chain incident
   'flatmap-stream',
@@ -152,13 +155,22 @@ function checkCommand(command, opts) {
   };
 }
 
-// Post-install audit: compare lockfile deps against OSV-style advisory list (offline stub).
-function auditLockfile(lockPath) {
-  const fs = require('fs');
-  let data;
-  try { data = JSON.parse(fs.readFileSync(lockPath, 'utf8')); } catch (e) { return { ok: false, error: String(e.message || e) }; }
-  const deps = data.packages ? Object.entries(data.packages).filter(([k]) => k).map(([k, v]) => ({ name: k.replace(/^node_modules\//, ''), version: v.version })) : [];
-  return { ok: true, packages: deps.length, suspect: deps.filter((d) => checkPackage({ manager: 'npm', name: d.name, version: d.version }).allowed === false) };
+// Post-install audit: delegate to the dependency auditor, which uses npm audit
+// / OSV for npm, Cargo, pip and pyproject lockfiles. Never runs installs.
+async function auditLockfile(lockPath, opts) {
+  const resolved = path.resolve(lockPath);
+  let root = path.dirname(resolved);
+  for (let i = 0; i < 6; i++) {
+    if (fs.existsSync(path.join(root, 'package.json')) ||
+        fs.existsSync(path.join(root, 'Cargo.lock')) ||
+        fs.existsSync(path.join(root, 'requirements.txt')) ||
+        fs.existsSync(path.join(root, 'pyproject.toml'))) break;
+    const parent = path.dirname(root);
+    if (parent === root) break;
+    root = parent;
+  }
+  const r = await auditProject(root, opts);
+  return Object.assign({}, r, { lockPath: resolved, root });
 }
 
 module.exports = { BUILTIN_DENY, parsePackages, checkPackage, checkCommand, auditLockfile, levenshtein };
