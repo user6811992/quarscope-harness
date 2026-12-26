@@ -54,6 +54,12 @@ function loadTemplates(dir) {
   return out;
 }
 
+function isPrivateIp(hostname) {
+  const parts = String(hostname).split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 192 && parts[1] === 168);
+}
+
 function ssrfGuard(url, opts) {
   // Block non-http(s) schemes
   try {
@@ -67,7 +73,7 @@ function ssrfGuard(url, opts) {
       throw new Error('Blocked loopback access');
     }
     // Check for private IP ranges (simplified)
-    if (/^10\./test(hostname) || /^172\.(1[6-9]|2[0-9]|3[0-1])\./test(hostname) || /^192\.168\./test(hostname)) {
+    if (isPrivateIp(hostname)) {
       throw new Error('Blocked private IP access');
     }
     // Cap response size

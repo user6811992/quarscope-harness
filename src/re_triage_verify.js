@@ -157,5 +157,5 @@ function verifyEvidence(evidencePath, opts = {}) {
 }
 
 module.exports = {
-  REPORT_MARKER, SCHEMA, canonicalReportBody, sha256, verifyEvidence,
+  REPORT_MARKER, SCHEMA, canonicalReportBody, sha256, sameHash, verifyEvidence,
 };

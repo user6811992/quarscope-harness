@@ -5,6 +5,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { OFFLINE } = require('./core/config');
 
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
