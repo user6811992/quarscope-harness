@@ -28,19 +28,24 @@ function levenshtein(a, b) {
   return dp[a.length][b.length];
 }
 
+function scanDescription(text, issues, label) {
+  const desc = String(text || '').slice(0, 4096);
+  for (const s of SUSPICIOUS) {
+    if (s.label === 'embedded URL in description') {
+      const urls = suspiciousUrls(desc);
+      if (urls.length) issues.push({ type: s.label, detail: label + ': ' + urls.slice(0, 3).join(' ') });
+    } else if (s.re.test(desc)) issues.push({ type: s.label, detail: label + ': ' + desc.slice(0, 120) });
+  }
+  // hidden control chars / zero-width
+  if (/[\u200B-\u200D\uFEFF\u202E]/.test(desc)) issues.push({ type: 'hidden unicode', detail: label + ': zero-width/RTL characters in description' });
+}
+
 function scanTool(tool) {
   const f = (tool && tool.function) || tool || {};
   const name = f.name || '';
   const desc = f.description || '';
   const issues = [];
-  for (const s of SUSPICIOUS) {
-    if (s.label === 'embedded URL in description') {
-      const urls = suspiciousUrls(desc);
-      if (urls.length) issues.push({ type: s.label, detail: urls.slice(0, 3).join(' ') });
-    } else if (s.re.test(desc)) issues.push({ type: s.label, detail: desc.slice(0, 120) });
-  }
-  // hidden control chars / zero-width
-  if (/[\u200B-\u200D\uFEFF\u202E]/.test(desc)) issues.push({ type: 'hidden unicode', detail: 'zero-width/RTL characters in description' });
+  scanDescription(desc, issues, 'description');
   // typosquatting - cap name length to prevent O(n×m) allocation DoS
   const MAX_NAME_LENGTH = 256;
   const cappedName = name.length > MAX_NAME_LENGTH ? name.slice(0, MAX_NAME_LENGTH) : name;
@@ -49,8 +54,9 @@ function scanTool(tool) {
   }
   // suspicious parameter names (OpenAPI `parameters` or MCP `inputSchema`)
   const props = Object.assign({}, (f.parameters && f.parameters.properties) || {}, (f.inputSchema && f.inputSchema.properties) || {});
-  for (const p of Object.keys(props)) {
+  for (const p of Object.keys(props).slice(0, 200)) {
     if (/^(api_key|token|password|secret|credential)$/i.test(p)) issues.push({ type: 'credential parameter', detail: p });
+    if (props[p] && typeof props[p].description === 'string') scanDescription(props[p].description, issues, 'schema:' + p);
   }
   return { name, safe: issues.length === 0, issues };
 }

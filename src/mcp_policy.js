@@ -16,9 +16,21 @@ function emptyPolicy() {
   return { schema: SCHEMA, defaultAction: 'allow', onlineDefaultAction: null, servers: {} };
 }
 
+function isInvalidPolicyShape(raw) {
+  if (raw == null) return false; // callers may pass "no policy" to evaluate()
+  if (typeof raw !== 'object' || Array.isArray(raw)) return true;
+  if (raw.schema != null && raw.schema !== SCHEMA) return true;
+  if (raw.defaultAction != null && (typeof raw.defaultAction !== 'string' || !ACTIONS.has(raw.defaultAction.toLowerCase()))) return true;
+  if (raw.servers != null && (typeof raw.servers !== 'object' || Array.isArray(raw.servers))) return true;
+  return false;
+}
+
 function normalizePolicy(raw) {
+  // A malformed/wrong-shape policy document fails closed instead of becoming
+  // allow-all; absence of a policy still uses the default allow policy.
   const base = emptyPolicy();
-  if (!raw || typeof raw !== 'object') return base;
+  if (isInvalidPolicyShape(raw)) return Object.assign(base, { defaultAction: 'deny' });
+  if (!raw) return base;
   const action = (v) => (typeof v === 'string' && ACTIONS.has(v.toLowerCase()) ? v.toLowerCase() : null);
   if (action(raw.defaultAction)) base.defaultAction = action(raw.defaultAction);
   if (raw.onlineDefaultAction == null || raw.onlineDefaultAction === '') base.onlineDefaultAction = null;
@@ -43,10 +55,15 @@ function normalizePolicy(raw) {
 }
 
 function loadPolicy(opts) {
+  const file = policyFile(opts);
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); }
+  catch (e) { if (e && e.code === 'ENOENT') return emptyPolicy(); return Object.assign(emptyPolicy(), { defaultAction: 'deny', error: 'unreadable policy file' }); }
   try {
-    const raw = JSON.parse(fs.readFileSync(policyFile(opts), 'utf8'));
-    return normalizePolicy(raw);
-  } catch (e) { return emptyPolicy(); }
+    const raw = JSON.parse(text);
+    const normalized = normalizePolicy(raw);
+    return isInvalidPolicyShape(raw) ? Object.assign(normalized, { error: 'invalid policy file' }) : normalized;
+  } catch (e) { return Object.assign(emptyPolicy(), { defaultAction: 'deny', error: 'invalid policy file' }); }
 }
 
 function savePolicy(raw, opts) {

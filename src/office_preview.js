@@ -9,18 +9,19 @@ function unzipEntry(buf, name) {
   let pos = 0;
   while (true) {
     const i = buf.indexOf(sig, pos);
-    if (i < 0) return null;
+    if (i < 0 || i + 30 > buf.length) return null;
     const nameLen = buf.readUInt16LE(i + 26);
     const extraLen = buf.readUInt16LE(i + 28);
     const compSize = buf.readUInt32LE(i + 18);
     const method = buf.readUInt16LE(i + 8);
     const fileName = buf.slice(i + 30, i + 30 + nameLen).toString('utf8');
     const dataStart = i + 30 + nameLen + extraLen;
+    if (dataStart > buf.length || dataStart + compSize > buf.length) return null;
     if (fileName === name) {
       const comp = buf.slice(dataStart, dataStart + compSize);
       try { return method === 0 ? comp : zlib.inflateRawSync(comp, { maxOutputLength: 64 * 1024 * 1024 }); } catch (e) { return null; }
     }
-    pos = dataStart + compSize;
+    pos = Math.max(dataStart + compSize, i + 4);
   }
 }
 async function preview(filePath) {

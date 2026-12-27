@@ -12,7 +12,7 @@ function compare(actual, rule) {
     case 'lt': return Number(actual) < Number(expected);
     case 'lte': return Number(actual) <= Number(expected);
     case 'contains': return String(actual).includes(String(expected));
-    case 'regex': return new RegExp(expected).test(String(actual));
+    case 'regex': try { return require('./safe_regex').test(expected, actual); } catch (e) { return false; }
     default: return false;
   }
 }

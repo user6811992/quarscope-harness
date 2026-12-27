@@ -13,7 +13,9 @@ function filterTools(tools, opts) {
   return (tools || []).filter((t) => {
     const name = (t.function && t.function.name) || t.name;
     if (Array.isArray(denied) && denied.some((p) => matches(name, p))) return false;
-    if (Array.isArray(allowed) && allowed.length > 0) {
+    // An explicit empty allowlist denies everything; only an absent allowlist
+    // means unrestricted.
+    if (Array.isArray(allowed)) {
       return allowed.some((p) => matches(name, p));
     }
     return true;
