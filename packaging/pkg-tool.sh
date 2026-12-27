@@ -16,5 +16,9 @@ if [ "sha512-$ACTUAL" != "$PKG_INTEGRITY" ]; then
 fi
 mkdir -p "$PKG_TOOL_DIR/pkg"
 tar -xzf "$PKG_TOOL_DIR/pkg.tgz" -C "$PKG_TOOL_DIR/pkg"
-(cd "$PKG_TOOL_DIR/pkg" && npm install --omit=dev --ignore-scripts --no-audit --no-fund --silent)
-echo "$PKG_TOOL_DIR/pkg/package/bin/pkg.js"
+# Install the exact tarball into a temp prefix with its own dependencies
+# (no floating ranges from `npm install @yao-pkg/pkg@6`).
+(cd "$PKG_TOOL_DIR/pkg" && npm install --omit=dev --ignore-scripts --no-audit --no-fund --silent --prefix "$PKG_TOOL_DIR/prefix" "$PKG_TOOL_DIR/pkg.tgz")
+CLI="$PKG_TOOL_DIR/prefix/node_modules/@yao-pkg/pkg/lib-es5/bin.js"
+if [ ! -f "$CLI" ]; then echo "pkg CLI entry missing: $CLI" >&2; rm -rf "$PKG_TOOL_DIR"; exit 1; fi
+echo "$CLI"
