@@ -37,7 +37,7 @@ test('#149 model_compare.compare loads charter from project root without Referen
     const r = await mc.compare('hi', ['m1'], { projectRoot: dir });
     assert.equal(r.results[0].ok, true);
     assert.equal(seen.length, 1);
-    assert.equal(seen[0].charter.projectRoot, dir);
+    assert.equal(path.resolve(seen[0].charter.projectRoot), path.resolve(dir));
     assert.deepEqual(seen[0].charter.forbidden_tools, ['run_command']);
     assert.equal(seen[0].readOnly, true);
   } finally { agentExports.runAgent = orig; }

@@ -29,7 +29,8 @@ function load(root) {
   // Determine the project root based on which file was loaded
   // For .quarscope/charter.yaml: root is two dirs up (project root)
   // For CHARTER.md: root IS the project root
-  const isYaml = charterPath.endsWith('.quarscope/charter.yaml');
+  const isYaml = path.basename(charterPath) === 'charter.yaml'
+    && path.basename(path.dirname(charterPath)) === '.quarscope';
   const projectRoot = isYaml ? path.dirname(path.dirname(charterPath)) : path.dirname(charterPath);
   return Object.assign({ path: charterPath, projectRoot }, parse(fs.readFileSync(charterPath, 'utf8')));
 }
