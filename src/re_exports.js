@@ -255,9 +255,15 @@ function sigmaDrafts(report, manifest) {
     for (const ip of (ind.ips || [])) values.add(ip);
   }
   // FIX: Escape newlines and control characters in case name to prevent YAML injection
-  const caseNameSafe = String(report.caseName).replace(/[\n\r\t]/g, ' ').replace(/[\x00-\x1f\x80-\xff]/g, '');
+  // Escape YAML double-quoted string metacharacters (backslashes and quotes)
+  // so Windows paths like C:\samples\a.exe cannot emit invalid YAML escapes.
+  const caseNameSafe = String(report.caseName)
+    .replace(/[\n\r\t]/g, ' ')
+    .replace(/[\x00-\x1f\x80-\xff]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"');
   const header = [
-    'title: "DRAFT - QuarScope RE network indicators for case ' + caseNameSafe.replace(/"/g, "'") + '"',
+    'title: "DRAFT - QuarScope RE network indicators for case ' + caseNameSafe + '"',
     'id: ' + crypto.randomUUID(),
     'status: experimental',
     'description: "Unverified draft generated from static triage indicators; map fields to your log source before deployment."',

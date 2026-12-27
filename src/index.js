@@ -615,7 +615,7 @@ async function main() {
             if (!allowed) { sendJson(res, 403, { error: 'insufficient_scope', required, granted: patScopes }); return; }
           }
           // Admin-only mutations: PATs cannot change auth, backend, install, trust or project state.
-          const ADMIN_PREFIXES = ['/api/config', '/api/backend', '/api/endpoints', '/api/mcp/', '/api/hardware-profiles', '/api/connection-profiles', '/api/models/trust', '/api/projects'];
+          const ADMIN_PREFIXES = ['/api/config', '/api/backend', '/api/endpoints', '/api/mcp/', '/api/hardware-profiles', '/api/connection-profiles', '/api/models/trust', '/api/models/canary', '/api/re/', '/api/projects'];
           const isAdminMutation = req.method !== 'GET' && ADMIN_PREFIXES.some((p) => urlPathOnly === p || urlPathOnly.startsWith(p.endsWith('/') ? p : p + '/'));
           if (isAdminMutation) {
             sendJson(res, 403, { error: 'admin token required' }); return;

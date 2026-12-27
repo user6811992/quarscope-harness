@@ -59,6 +59,8 @@ async function callTool(name, args) {
   if (name === 'model_canary_batch') pathArgs.push(args.root, args.dir, ...(Array.isArray(args.roots) ? args.roots : []), ...(Array.isArray(args.models) ? args.models : []));
   if (name === 'model_bridge_sync') pathArgs.push(args.root);
   if (name.startsWith('model_fit') && args.model) pathArgs.push(args.model);
+  if (name.startsWith('model_registry_')) pathArgs.push(args.path, args.root, args.file, args.model);
+  if (name === 'model_bridge_status') pathArgs.push(args.path, args.root, args.model);
   for (const p of pathArgs) {
     if (!p) continue;
     try {

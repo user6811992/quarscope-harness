@@ -17,7 +17,7 @@ const BACKEND_TYPE = process.env.BACKEND_TYPE || 'auto';
 const BACKEND_URL = process.env.BACKEND_URL || '';
 const BACKEND_API_KEY = process.env.BACKEND_API_KEY || '';
 const PROFILE = env('QUARSCOPE_PROFILE') || '';
-const OFFLINE = String(env('QUARSCOPE_OFFLINE')).toLowerCase() === 'true';
+const OFFLINE = ['true', '1', 'yes'].includes(String(env('QUARSCOPE_OFFLINE')).trim().toLowerCase());
 
 module.exports = {
   DATA_DIR, PORT, HOST, TOKEN, RATE_LIMIT, RATE_WINDOW,

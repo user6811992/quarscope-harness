@@ -46,7 +46,7 @@ function matchCondition(cond, ctx) {
   if (op === 'equals') return val === target;
   if (op === 'in') return Array.isArray(target) && target.includes(val);
   if (op === 'contains') return String(val || '').includes(String(target));
-  if (op === 'matches') return new RegExp(target).test(String(val || ''));
+  if (op === 'matches') { try { return require('./safe_regex').test(target, val || ''); } catch (e) { return false; } }
   return false;
 }
 

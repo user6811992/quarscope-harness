@@ -15,12 +15,16 @@ function load(root) {
       let stat;
       try { stat = fs.lstatSync(p); } catch (e) {} // not a file we can access
       if (stat && !stat.isSymbolicLink() && stat.isFile()) {
+        // Reject hardlinks to files outside the walked tree: lstat cannot tell
+        // them apart from regular files, but st.nlink > 1 signals a hardlink.
+        if (stat.nlink > 1 || stat.size > 1024 * 1024) continue;
         try { found.push({ path: p, content: fs.readFileSync(p, 'utf8') }); } catch (e) {}
       } else if (stat && stat.isSymbolicLink()) {
         // For symlinks, resolve realpath and verify it stays within project root
         try {
           const real = fs.realpathSync(p);
-          if (real.startsWith(root + path.sep) || real === root) {
+          const realStat = fs.statSync(real);
+          if ((real.startsWith(root + path.sep) || real === root) && realStat.size <= 1024 * 1024) {
             try { found.push({ path: p, content: fs.readFileSync(p, 'utf8') }); } catch (e) {}
           }
         } catch (e) {}
