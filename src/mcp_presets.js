@@ -4,7 +4,16 @@
 // for user-installed servers; online presets require explicit opt-in.
 const path = require('path');
 const security = require('./core/security');
-const validateProjectRoot = (typeof security.validateProjectRoot === 'function') ? security.validateProjectRoot : (r) => r;
+// Validate the project root before interpolating it into preset argv.
+function validateProjectRoot(root) {
+  const s = typeof security.validateProjectRoot === 'function'
+    ? security.validateProjectRoot(root)
+    : path.resolve(String(root || process.cwd()));
+  if (typeof s !== 'string' || !s || /[\r\n\0&^|;`$()]/.test(s)) {
+    throw new Error('invalid project root for MCP preset');
+  }
+  return s;
+}
 
 function workspacePreset(label, url) {
   return {

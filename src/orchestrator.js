@@ -2,7 +2,7 @@
 // DAG orchestrator with multi-critic evaluation and bounded retries.
 const dag = require('./dag');
 const critic = require('./critic');
-const { runAgent } = require('./agent/run');
+const agentRun = require('./agent/run');
 
 async function run(nodes, opts) {
   opts = opts || {};
@@ -17,11 +17,16 @@ async function run(nodes, opts) {
       const prompt = (deps ? 'Context from dependencies:\n' + deps + '\n\n' : '') + (node.prompt || '');
       let output = '';
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const r = await runAgent({
+        const r = await agentRun.runAgent({
           model: node.model || opts.model || process.env.QUARSCOPE_MODEL || 'qwen4',
           messages: [{ role: 'user', content: prompt }],
           projectRoot: opts.projectRoot || process.cwd(),
-          autoApprove: true,
+          autoApprove: opts.autoApprove === true,
+          allowDestructive: opts.allowDestructive === true,
+          readOnly: opts.readOnly !== undefined ? opts.readOnly : true,
+          sandbox: opts.sandbox,
+          approvalHandler: opts.approvalHandler,
+          charter: opts.charter !== undefined ? opts.charter : require('./charter').load(opts.projectRoot || process.cwd()),
           onEvent: () => {},
         });
         output = (r.final && r.final.final) || '';

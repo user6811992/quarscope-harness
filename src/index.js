@@ -369,6 +369,19 @@ async function main() {
       console.error('[quarscope] refusing to listen on ' + host + ' without QUARSCOPE_TOKEN (set QUARSCOPE_ALLOW_INSECURE_BIND=1 to override)');
       return;
     }
+    const MAX_SESSION_CACHE = parseInt(process.env.QUARSCOPE_MAX_SESSION_CACHE || '', 10) || 200;
+    // Bound long-lived session maps by LRU so repeated unique session ids cannot
+    // grow memory without limit; SQLite keeps durable history.
+    function cacheSet(map, key, value, updated) {
+      map.delete(key);
+      map.set(key, value);
+      if (updated) { updated.delete(key); updated.set(key, Date.now()); }
+      while (map.size > MAX_SESSION_CACHE) {
+        const oldest = map.keys().next().value;
+        map.delete(oldest);
+        if (updated) updated.delete(oldest);
+      }
+    }
     const sessions = new Map(); // session id -> messages array
     const sessionToolLogs = new Map(); // session id -> last tool log (for /api/context)
     const sessionUpdated = new Map(); // session id -> ISO timestamp
@@ -378,8 +391,7 @@ async function main() {
     let dbMod = null;
     function dbSafe() { if (!dbMod) { try { dbMod = require('./storage/db'); dbMod.get(); } catch (e) { dbMod = null; } } return dbMod; }
     function rememberSession(sid, msgs) {
-      sessions.set(sid, msgs);
-      sessionUpdated.set(sid, new Date().toISOString());
+      cacheSet(sessions, sid, msgs, sessionUpdated);
       try {
         const firstUser = (msgs || []).find((m) => m.role === 'user');
         const d = dbSafe();
@@ -416,6 +428,12 @@ async function main() {
       return new Promise((resolve) => {
         const id = 'ap_' + Date.now().toString(36) + '_' + require('crypto').randomBytes(8).toString('hex');
         const timer = setTimeout(() => { pendingApprovals.delete(id); resolve(false); }, 5 * 60 * 1000);
+        if (pendingApprovals.size >= MAX_SESSION_CACHE) {
+          const oldest = pendingApprovals.keys().next().value;
+          const old = pendingApprovals.get(oldest);
+          if (old) { clearTimeout(old.timer); old.resolve(false); }
+          pendingApprovals.delete(oldest);
+        }
         pendingApprovals.set(id, { resolve, timer, sid, name, args });
         writeEvent({ type: 'approval_request', id, name, args });
       });
@@ -682,7 +700,7 @@ async function main() {
           if (__cmdReply) {
             const updated = (Array.isArray(history) ? history : []).concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: __cmdReply }]);
             try { rememberSession(sid, updated); } catch (e) {}
-            try { sessionToolLogs.set(sid, []); } catch (e) {}
+            try { cacheSet(sessionToolLogs, sid, []); } catch (e) {}
             sendJson(res, 200, { reply: __cmdReply, toolLog: [] });
             return;
           }
@@ -719,7 +737,7 @@ async function main() {
               const reply = (result.final && result.final.final) || fullReply;
               const updated = Array.isArray(result.messages) && result.messages.length ? result.messages : history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
               rememberSession(sid, updated);
-              sessionToolLogs.set(sid, result.toolLog || []);
+              cacheSet(sessionToolLogs, sid, result.toolLog || []);
               writeEvent({ type: 'done', reply, toolLog: result.toolLog || [], usage: result.usage || null, messages: result.messages || null });
             } catch (err) {
               try { require('./core/logger').info('chat run failed', { aborted: ac.signal.aborted, error: String((err && err.message) || err) }); } catch (e) {}
@@ -759,8 +777,9 @@ async function main() {
           const reply = (result.final && result.final.final) || '';
           const updated = Array.isArray(result.messages) && result.messages.length ? result.messages : history.concat([{ role: 'user', content: parsed.message || '' }, { role: 'assistant', content: reply }]);
           rememberSession(sid, updated);
-          sessionToolLogs.set(sid, result.toolLog || []);
+          cacheSet(sessionToolLogs, sid, result.toolLog || []);
           sessionUpdated.set(sid, new Date().toISOString());
+          while (sessionUpdated.size > MAX_SESSION_CACHE) sessionUpdated.delete(sessionUpdated.keys().next().value);
           sendJson(res, 200, { reply, toolLog: result.toolLog || [], usage: result.usage || null, messages: result.messages || null });
           return;
         }
@@ -1091,7 +1110,7 @@ async function main() {
             const asExact = parsed.remember === 'exact' || DESTRUCTIVE_APPROVAL_TOOLS.has(p.name);
             if (asExact) s.exact.set(approvalKey(p.name, p.args), Date.now());
             else s.tools.set(p.name, Date.now());
-            sessionApprovals.set(p.sid, s);
+            cacheSet(sessionApprovals, p.sid, s);
           }
           sendJson(res, 200, { ok: true, allowed: !!parsed.allow, remember: parsed.remember || null });
           return;

@@ -51,7 +51,7 @@ test('the agent exposes todo_write and keys it by session', () => {
   assert.match(src, /name === 'todo_write'/);
   // A delegated agent must not write without the parent's approval.
   assert.doesNotMatch(src, /autoApprove: true/);
-  assert.match(src, /autoApprove,\s*\n\s*approvalHandler,/);
+  assert.match(src, /autoApprove: subProfile\.autoApprove === false \? false : autoApprove,/);
 });
 
 test('the web UI renders the plan and reloads it after a run', () => {
