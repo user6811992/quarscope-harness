@@ -80,7 +80,7 @@ function resolveBinary(adapter, opts, deps) {
         // Verify the binary is not under the current untrusted cwd
         const resolved = path.resolve(line);
         const isUnderSafeDir = safeDirs.some(d => resolved.startsWith(d));
-        if (isUnderSafeDir || process.platform !== 'win32') return line;
+        if (isUnderSafeDir) return line;
       }
     } catch (e) {}
   }

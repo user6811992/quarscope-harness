@@ -117,8 +117,9 @@ function runProcess(cmd, args, opts) {
   const signal = opts.signal || null;
   const useGroup = process.platform !== 'win32' && !!signal;
   return new Promise((resolve) => {
-    let stdout = '', stderr = '';
-    let killed = false, aborted = false, settled = false;
+    const maxOutputBytes = Math.max(1024, Math.min(Number(opts.maxOutputBytes) || 1024 * 1024, 64 * 1024 * 1024));
+    let stdout = '', stderr = '', outputBytes = 0;
+    let killed = false, aborted = false, outputTruncated = false, settled = false;
     let timer = null;
     const proc = spawn(cmd, args || [], { cwd, shell, windowsHide: true, env, detached: useGroup });
     const killTree = () => {
@@ -151,10 +152,26 @@ function runProcess(cmd, args, opts) {
       if (signal.aborted) onAbort();
       else signal.addEventListener('abort', onAbort, { once: true });
     }
-    proc.stdout.on('data', (d) => { stdout += d.toString(); });
-    proc.stderr.on('data', (d) => { stderr += d.toString(); });
-    proc.on('error', (e) => finish({ ok: false, output: 'spawn error: ' + (e.message || e), stdout, stderr }));
+    const collect = (d, stream) => {
+      if (outputTruncated) return;
+      if (outputBytes + d.length > maxOutputBytes) {
+        const remaining = Math.max(0, maxOutputBytes - outputBytes);
+        if (remaining > 0 && stream === 'stdout') stdout += d.subarray(0, remaining).toString();
+        outputBytes = maxOutputBytes;
+        outputTruncated = true;
+        killed = true;
+        killTree();
+        return;
+      }
+      outputBytes += d.length;
+      if (stream === 'stdout') stdout += d.toString();
+      else stderr += d.toString();
+    };
+    proc.stdout.on('data', (d) => collect(d, 'stdout'));
+    proc.stderr.on('data', (d) => collect(d, 'stderr'));
+    proc.on('error', (e) => finish({ ok: false, output: 'spawn error: ' + (e.message || e), stdout, stderr, outputTruncated }));
     proc.on('close', (code) => {
+      if (outputTruncated) return finish({ ok: false, outputTruncated: true, output: (stdout || '') + (stderr ? '\n' + stderr : '') + '\n[output truncated at ' + maxOutputBytes + ' bytes]', stdout, stderr });
       if (aborted) return finish({ ok: false, aborted: true, output: 'aborted by user', stdout, stderr });
       if (killed) return finish({ ok: false, output: 'timeout after ' + timeout + 'ms', stdout, stderr });
       const ok = code === 0;

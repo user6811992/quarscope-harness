@@ -622,7 +622,7 @@ async function runAgent(opts) {
             const profilesMod = require('../agents/profiles');
             const subProfile = profilesMod.getProfile(args.agent || 'default');
               const subMsgs = msgs.filter((m) => m.role !== 'tool' && !(m.role === 'assistant' && m.tool_calls)).concat([{ role: 'user', content: args.instruction || '' }]);
-            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: cleanRoom || subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
+            const subRes = await runAgent({ model: subProfile.model || model, messages: subMsgs, projectRoot, sessionId: sessionId + ':sub', includeCoding: subProfile.includeCoding !== false, cleanRoom: cleanRoom || subProfile.cleanRoom, allowedTools: allowedTools || subProfile.allowedTools, deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []), sandbox: subProfile.sandbox || sandbox, autoApprove, allowDestructive: allowDestructiveEnabled, readOnly, charter, offline, approvalMode, approvalHandler, endpoint, depth: depth + 1 });
             result = { ok: true, output: (subRes.final && subRes.final.final) || '' };
           }
         } else if (Array.isArray(backgroundTools) && backgroundTools.includes(name)) {
@@ -656,8 +656,12 @@ async function runAgent(opts) {
               cleanRoom: cleanRoom || subProfile.cleanRoom,
               allowedTools: allowedTools || subProfile.allowedTools,
               deniedTools: (deniedTools || []).concat(subProfile.deniedTools || []),
-              sandbox: subProfile.sandbox,
-              autoApprove,
+              sandbox: subProfile.sandbox || sandbox,
+              autoApprove: subProfile.autoApprove === false ? false : autoApprove,
+              allowDestructive,
+              readOnly,
+              charter,
+              offline,
               approvalHandler,
               endpoint,
               sessionId: sessionId + ':sub',

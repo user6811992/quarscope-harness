@@ -10,10 +10,24 @@ const ID_RE = /^rb_\d+_[a-z0-9]+$/;
 
 function dir() { return path.join(DATA_DIR, 'rollback'); }
 function treePath(id) { return path.join(dir(), id + '.d'); }
+// Bind restore targets to the snapshot's own tree directory when present.
+// A tampered snapshot JSON cannot redirect a restore to an arbitrary path
+// outside the tree's parent (the directory that was snapshotted).
+function isAllowedRestorePath(r) {
+  const target = path.resolve(r.path);
+  const dirs = [];
+  // rootDir is written by snapshotFile() and pins the restore to the directory
+  // that was actually snapshotted; a tampered JSON cannot redirect elsewhere.
+  if (typeof r.rootDir === 'string' && path.isAbsolute(r.rootDir)) dirs.push(path.resolve(r.rootDir));
+  const tree = typeof r.tree === 'string' ? r.tree : treePath(String(r.id || ''));
+  if (r.tree || r.kind === 'dir') dirs.push(path.dirname(path.resolve(tree)));
+  return dirs.some((base) => require('./core/security').isInside(base, target));
+}
+
 function validRecord(r) {
   if (!r || typeof r !== 'object') return false;
   if (!['file', 'dir', 'symlink'].includes(r.kind || 'file')) return false;
-  if (typeof r.path !== 'string' || !path.isAbsolute(r.path)) return false;
+  if (typeof r.path !== 'string' || !path.isAbsolute(r.path) || !isAllowedRestorePath(r)) return false;
   if (r.link != null && typeof r.link !== 'string') return false;
   if (r.content != null && typeof r.content !== 'string') return false;
   return true;
@@ -46,7 +60,7 @@ function snapshotFile(filePath, projectRoot) {
   const full = path.isAbsolute(filePath) ? filePath : path.join(projectRoot || process.cwd(), filePath);
   const id = 'rb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
   const exists = fs.existsSync(full);
-  const rec = { id, path: full, at: new Date().toISOString(), existed: exists, kind: 'file', content: null };
+  const rec = { id, path: full, rootDir: path.dirname(full), at: new Date().toISOString(), existed: exists, kind: 'file', content: null };
   if (exists) {
     let st;
     try { st = fs.lstatSync(full); } catch (e) { st = null; }

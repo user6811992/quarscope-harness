@@ -153,7 +153,9 @@ function start(opts) {
     state.worktreeDirty = !!res.worktreeDirty;
     state.worktreeCopied = res.worktreeCopied || 0;
     state.worktreeSkipped = res.worktreeSkipped || 0;
-    state.status = res.ok ? 'pass' : 'blocked';
+    // A stop()/abort sets 'stopped' synchronously; never overwrite it with the
+    // pipeline's final result even if the run completed before the abort landed.
+    if (state.status !== 'stopped') state.status = res.ok ? 'pass' : 'blocked';
     return res;
   }).catch((e) => {
     const aborted = e && (e.name === 'AbortError' || ac.signal.aborted);
