@@ -2,6 +2,14 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.30] - 2026-12-26
+
+### Fixed
+- Merged PR #170: Hugging Face downloads now read the real LFS `oid`, validate 206 `Content-Range` responses, cap download size/idle time, and contain destinations; code-map now resolves real import edges with a per-file size cap; TOML parsing rejects `__proto__`/`constructor`/`prototype` pollution; RE verification streams hashes instead of loading large files; image-gen backends get timeouts/capped JSON reads; Docker is non-root with a pinned base digest and test-gated publishing; AppImage builds use a pinned, checksum-verified appimagetool. Removed two committed 78 MB binaries from `dist-linux`/`dist-test`.
+
+### Build
+- Harness version bumped to `1.1.0-beta.30`; QuarScope RE remains `0.1.0-beta.1`.
+
 ## [1.1.0-beta.29] - 2026-12-26
 
 ### Added
