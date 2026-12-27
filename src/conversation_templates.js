@@ -171,9 +171,11 @@ function save(tpl) {
 }
 
 function remove(id) {
-  // Validate id to prevent path traversal outside templates directory
-  const sanitized = String(id).trim().replace(/[^a-z0-9]/gi, '');
-  if (!sanitized || sanitized !== String(id).trim()) return { ok: false, id, error: 'invalid id: contains disallowed characters' };
+  // Validate id to prevent path traversal while allowing save()-generated IDs
+  // (hyphens, underscores, dots).
+  let sanitized;
+  try { sanitized = require('./id_validate').assertSafeId(id, dir(), '.json', 'invalid id'); }
+  catch (e) { return { ok: false, id, error: String(e.message || e) }; }
   try { fs.unlinkSync(path.join(dir(), sanitized + '.json')); return { ok: true, id: sanitized }; }
   catch (e) { return { ok: false, id, error: String(e.message || e) }; }
 }

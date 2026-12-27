@@ -89,8 +89,12 @@ test('v068: installer preflights Node and cleans stale dependencies', () => {
   assert.doesNotMatch(cmd, /2>nul/);
 });
 
-test('v068: build scripts use pkg 6 with Node 24 targets and --out-path', () => {
-  assert.match(read('packaging/build-binary.sh'), /@yao-pkg\/pkg@6/);
+test('v068: build scripts use pinned pkg 6 with Node 24 targets and --out-path', () => {
+  const tool = read('packaging/pkg-tool.sh');
+  assert.match(tool, /@yao-pkg\/pkg\/-\/pkg-\$\{PKG_VERSION\}\.tgz/);
+  assert.match(tool, /PKG_VERSION="6\.27\.0"/);
+  assert.match(tool, /PKG_INTEGRITY="sha512-/);
+  assert.match(read('packaging/build-binary.sh'), /packaging\/pkg-tool\.sh/);
   assert.match(read('packaging/build-binary.sh'), /--out-path/);
   assert.doesNotMatch(read('packaging/build-binary.sh'), /node22-/);
   assert.match(read('packaging/build.ps1'), /node24-win-x64/);

@@ -1,28 +1,36 @@
 // src/model_compare.js
 // Multi-model comparison: send the same prompt to multiple models and compare responses.
-const { runAgent } = require('./agent/run');
+const agentRun = require('./agent/run');
+
+function loadCharter(projectRoot, opts) {
+  if (opts && opts.charter !== undefined) return opts.charter;
+  return require('./charter').load(projectRoot);
+}
 
 async function compare(prompt, models, opts) {
   opts = opts || {};
   const projectRoot = opts.projectRoot || process.cwd();
   // Charter validation: respect charter autoApprove and quality_gates
-  const { load } = require('./charter');
-  const charter = load(path.join(projectRoot, '.quarscope/charter.yaml') || path.join(projectRoot, 'CHARTER.md'));
+  const charter = loadCharter(projectRoot, opts);
   const charterGates = charter?.quality_gates || [];
   const requireApproval = charter?.require_approval || [];
   // Determine autoApprove from charter, defaulting to false (require explicit approval)
   // unless model_compare is explicitly listed as auto-approved
-  const autoApprove = requireApproval.includes('model_compare') ? true : false;
+  const autoApprove = opts.autoApprove === undefined ? requireApproval.includes('model_compare') : Boolean(opts.autoApprove);
   const results = [];
   for (const model of models) {
     const start = Date.now();
     try {
-      const r = await runAgent({
+      const r = await agentRun.runAgent({
         model,
         messages: [{ role: 'user', content: prompt }],
         projectRoot,
         onEvent: () => {},
         autoApprove: autoApprove,
+        allowDestructive: Boolean(opts.allowDestructive),
+        readOnly: opts.readOnly !== undefined ? opts.readOnly : true,
+        sandbox: opts.sandbox,
+        approvalHandler: opts.approvalHandler,
         tokenBudgetTotal: opts.tokenBudget || 0,
         // Always pass charter/readOnly/sandbox policy from server config
         charter,
@@ -101,8 +109,7 @@ async function abTest(prompt, models, opts) {
   opts = opts || {};
   const runs = Math.max(1, opts.runs || 3);
   const check = opts.check || null; // (reply) => boolean
-  const { runAgent } = require('./agent/run');
-  const arms = [];
+    const arms = [];
   for (const model of models) {
     const samples = [];
     for (let i = 0; i < runs; i++) {
@@ -111,12 +118,17 @@ async function abTest(prompt, models, opts) {
       let ok = true;
       let error = null;
       try {
-        const r = await runAgent({
+        const r = await agentRun.runAgent({
           model,
           messages: [{ role: 'user', content: prompt }],
           projectRoot: opts.projectRoot || process.cwd(),
           onEvent: () => {},
           autoApprove: Boolean(opts.autoApprove),
+          allowDestructive: Boolean(opts.allowDestructive),
+          readOnly: opts.readOnly !== undefined ? opts.readOnly : true,
+          sandbox: opts.sandbox,
+          approvalHandler: opts.approvalHandler,
+          charter: loadCharter(opts.projectRoot || process.cwd(), opts),
         });
         reply = (r.final && r.final.final) || '';
       } catch (e) { ok = false; error = String((e && e.message) || e); }

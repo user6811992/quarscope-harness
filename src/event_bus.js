@@ -13,8 +13,17 @@ class EventBus {
     if (typeof fn !== 'function') return () => {};
     const priority = Number.isFinite(opts.priority) ? opts.priority : 0;
     if (!this.subscribers.has(event)) this.subscribers.set(event, []);
-    this.subscribers.get(event).push({ fn, priority });
+    this.subscribers.get(event).push({ fn, priority, once: Boolean(opts.once) });
     return () => this.off(event, fn);
+  }
+
+  once(event, fn, opts = {}) {
+    return this.on(event, fn, Object.assign({}, opts, { once: true }));
+  }
+
+  // Subscribed event names, used by GET /api/plugins and aibom.
+  events() {
+    return [...this.subscribers.keys()];
   }
 
   // Backwards-compatible alias for the older subscribe(name, fn) API.
@@ -31,7 +40,7 @@ class EventBus {
     return () => {};
   }
 
-  emit(event, payload) {
+  async emit(event, payload) {
     const name = String(event);
     const timedEvent = { event: name, payload, timestamp: Date.now() };
     this.eventHistory.push(timedEvent);
@@ -50,9 +59,19 @@ class EventBus {
       ...(this.subscribers.get('*') || []),
     ].sort((a, b) => b.priority - a.priority);
 
+    const results = [];
     for (const h of handlers) {
-      try { h.fn({ event: name, payload }); } catch (e) { /* isolated */ }
+      if (h.once) {
+        const list = this.subscribers.get(name);
+        if (list) {
+          const idx = list.indexOf(h);
+          if (idx !== -1) list.splice(idx, 1);
+          if (list.length === 0) this.subscribers.delete(name);
+        }
+      }
+      try { results.push(await h.fn({ event: name, payload })); } catch (e) { results.push(undefined); /* isolated */ }
     }
+    return results;
   }
 
   // Backwards-compatible: send(eventObject) emits the named event with payload.

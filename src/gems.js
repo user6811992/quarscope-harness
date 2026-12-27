@@ -30,11 +30,12 @@ function list() {
   try { return fs.readdirSync(dir()).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir(), f), 'utf8'))); } catch (e) { return []; }
 }
 function importGem(obj) {
-  // Validate name to prevent path traversal outside gems directory
-  const name = String(obj.name || '').trim().replace(/[^a-z0-9]/gi, '').toLowerCase();
-  if (!name) throw Object.assign(new Error('gem name required'), { status: 400 });
+  // Validate name against the allowlist instead of stripping characters, so
+  // distilled gem names round-trip intact.
+  const name = require('./id_validate').assertSafeId(obj && obj.name, dir(), '.json', 'gem name required');
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(path.join(dir(), name + '.json'), JSON.stringify(obj, null, 2));
+  const record = Object.assign({}, obj, { name });
+  fs.writeFileSync(path.join(dir(), name + '.json'), JSON.stringify(record, null, 2));
   return { ok: true, name };
 }
 

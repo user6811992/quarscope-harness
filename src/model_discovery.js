@@ -253,7 +253,9 @@ async function downloadHuggingFace(repo, filename, opts) {
   const apiBase = opts.apiBase || 'https://huggingface.co/api/models';
   const encodedRepo = encodeRepoPath(repo);
   const relFile = safeRepoFilename(filename);
-  const encodedFile = relFile.split(path.sep).join('/');
+  // Percent-encode every URL path segment so #, ?, %, and spaces cannot
+  // change the requested object or leak into the query/fragment.
+  const encodedFile = relFile.split(path.sep).map(encodeURIComponent).join('/');
   const metadataUrl = opts.metadataUrl || `${apiBase}/${encodedRepo}/tree/main/${encodedFile}`;
   const downloadUrl = opts.downloadUrl || `${hfBase}/${encodedRepo}/resolve/main/${encodedFile}`;
 
@@ -287,18 +289,36 @@ async function downloadHuggingFace(repo, filename, opts) {
   if (expectedSize && start > expectedSize) throw new Error('partial file is larger than the remote file');
   const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : (expectedSize || Number(process.env.QUARSCOPE_MODEL_DOWNLOAD_MAX_BYTES) || 200 * 1024 * 1024 * 1024);
   const idleTimeoutMs = Math.max(5000, Math.min(Number(opts.idleTimeoutMs) || 60000, 600000));
+  const totalTimeoutMs = Math.max(1000, Math.min(Number(opts.timeoutMs) || Number(process.env.QUARSCOPE_MODEL_DOWNLOAD_TIMEOUT_MS) || 3600000, 86400000));
 
   const tmp = `${dest}.part-${process.pid}-${Date.now()}`;
   const headers = { Accept: '*/*' };
   if (token) headers.Authorization = 'Bearer ' + token;
   if (start > 0) headers.Range = `bytes=${start}-`;
   const downloadStart = Date.now();
+  const controller = new AbortController();
+  let idleTimer = null;
+  let idleAborted = false;
+  let totalTimer = null;
+  const armIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleAborted = true;
+      controller.abort(new Error('download idle timeout after ' + idleTimeoutMs + 'ms'));
+    }, idleTimeoutMs);
+    if (idleTimer.unref) idleTimer.unref();
+  };
+  armIdleTimer();
+  totalTimer = setTimeout(() => controller.abort(new Error('download timed out after ' + totalTimeoutMs + 'ms')), totalTimeoutMs);
+  if (totalTimer.unref) totalTimer.unref();
   let res;
   try {
-    const fetchSignal = opts.timeoutMs ? AbortSignal.timeout(Math.max(1000, Number(opts.timeoutMs))) : undefined;
-    res = await fetch(downloadUrl, { headers, redirect: 'follow', signal: fetchSignal });
+    res = await fetch(downloadUrl, { headers, redirect: 'follow', signal: controller.signal });
   } catch (e) {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (totalTimer) clearTimeout(totalTimer);
     await fs.promises.rm(tmp, { force: true });
+    if (idleAborted) throw new Error('download idle timeout after ' + idleTimeoutMs + 'ms');
     throw e;
   }
   if (res.status === 416) {
@@ -351,8 +371,9 @@ async function downloadHuggingFace(repo, filename, opts) {
   const counter = new Transform({
     transform(chunk, _enc, cb) {
       const now = Date.now();
-      if (now - lastChunkAt > idleTimeoutMs) return cb(new Error('download idle timeout after ' + idleTimeoutMs + 'ms'));
+      if (controller.signal.aborted) return cb(idleAborted ? new Error('download idle timeout after ' + idleTimeoutMs + 'ms') : new Error('download timed out after ' + totalTimeoutMs + 'ms'));
       lastChunkAt = now;
+      armIdleTimer();
       received += chunk.length;
       if (received > maxBytes) return cb(new Error('download exceeds maxBytes cap of ' + maxBytes + ' bytes'));
       if (now - lastReport >= 250 || (total && received >= total)) {
@@ -374,9 +395,14 @@ async function downloadHuggingFace(repo, filename, opts) {
   try {
     await pipeline(Readable.fromWeb(res.body), counter, write);
   } catch (e) {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (totalTimer) clearTimeout(totalTimer);
     await fs.promises.rm(tmp, { force: true });
+    if (idleAborted) throw new Error('download idle timeout after ' + idleTimeoutMs + 'ms');
     throw e;
   }
+  if (idleTimer) clearTimeout(idleTimer);
+  if (totalTimer) clearTimeout(totalTimer);
   const stat = await fs.promises.stat(tmp);
   if (expectedSize && stat.size !== expectedSize) {
     await fs.promises.rm(tmp, { force: true });

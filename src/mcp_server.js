@@ -4,6 +4,7 @@ const { runAgent } = require('./agent/run');
 const { assemble } = require('./tools/registry');
 const { projectRootPath } = require('./core/project_root');
 const { extractToken } = require('./http_utils');
+const { OFFLINE } = require('./core/config');
 
 const sessions = new Map();
 let sessionCounter = 0;
@@ -16,7 +17,7 @@ function toolsList() {
     const f = t.function || t;
     return { name: f.name, description: f.description || '', inputSchema: f.parameters || { type: 'object', properties: {} }, annotations: require('./tool_annotations').annotate(f.name) };
   });
-  out.push({ name: 'fetch_url', description: 'Fetch a URL and return its content as Markdown.', inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } });
+  if (!OFFLINE) out.push({ name: 'fetch_url', description: 'Fetch a URL and return its content as Markdown.', inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } });
   out.push({ name: 'sequential_thinking', description: 'Structured reflective thinking.', inputSchema: { type: 'object', properties: { thought: { type: 'string' } } } });
   out.push({ name: 'get_time', description: 'Current time in a timezone.', inputSchema: { type: 'object', properties: { timezone: { type: 'string' } } } });
   out.push(...require('./graph_mcp').tools());

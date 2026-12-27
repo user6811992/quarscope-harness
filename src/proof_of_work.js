@@ -5,9 +5,10 @@ const path = require('path');
 const { DATA_DIR } = require('./core/config');
 
 function create(runId, parts) {
+  const safeRunId = require('./id_validate').assertSafeId(runId, path.join(DATA_DIR, 'proof-of-work'), '.json', 'invalid runId');
   parts = parts || {};
   const artifact = {
-    runId: runId || ('pow_' + Date.now()),
+    runId: safeRunId || ('pow_' + Date.now()),
     created: new Date().toISOString(),
     ci: parts.ci || { status: 'unknown' },
     prReview: parts.prReview || null,

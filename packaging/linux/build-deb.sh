@@ -11,8 +11,10 @@ PKG="$OUT/.build/quarscope-harness_${VERSION}_amd64"
 DEB="$OUT/quarscope-harness_${VERSION}_amd64.deb"
 mkdir -p "$OUT/.build"
 
+PKG_CLI="$(bash "$ROOT/packaging/pkg-tool.sh")"
+trap 'rm -rf "$(dirname "$(dirname "$(dirname "$PKG_CLI")")")"' EXIT
 echo "Building Linux binary..."
-npx --yes @yao-pkg/pkg@6 src/index.js --targets node24-linux-x64 --output "$BIN"
+node "$PKG_CLI" src/index.js --targets node24-linux-x64 --output "$BIN"
 chmod +x "$BIN"
 
 rm -rf "$PKG"

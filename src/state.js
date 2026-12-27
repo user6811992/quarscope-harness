@@ -5,7 +5,8 @@ const path = require('path');
 const { DATA_DIR } = require('./core/config');
 
 function filePath(sessionId) {
-  return path.join(DATA_DIR, 'state', sessionId + '.json');
+  const safe = require('./id_validate').assertSafeId(sessionId, path.join(DATA_DIR, 'state'), '.json', 'invalid sessionId');
+  return path.join(DATA_DIR, 'state', safe + '.json');
 }
 
 function load(sessionId) {

@@ -1005,7 +1005,19 @@ function verifyCase(id) {
   }
   const artifacts = [];
   if (!manifest.artifacts.length) add('artifacts', false, 'case has no artifacts');
+  // Bound total verification work per request so large cases cannot monopolize
+  // the event loop even though each sample is hashed via a streamed reader.
+  const MAX_VERIFY_ARTIFACTS = 100;
+  const MAX_VERIFY_BYTES = 256 * 1024 * 1024;
+  let verifyBytes = 0;
+  let verifyCount = 0;
   for (const a of manifest.artifacts) {
+    if (verifyCount >= MAX_VERIFY_ARTIFACTS || verifyBytes >= MAX_VERIFY_BYTES) {
+      add('verify-limit', false, 'case exceeds verification cap (' + MAX_VERIFY_ARTIFACTS + ' artifacts / ' + MAX_VERIFY_BYTES + ' bytes)');
+      break;
+    }
+    verifyCount += 1;
+    try { verifyBytes += fs.statSync(path.join(dir, a.stored)).size; } catch (e) {}
     if (a.status === 'triaged' && a.triage) {
       const evAbs = path.join(dir, a.triage.evidence);
       const repAbs = path.join(dir, a.triage.report);
