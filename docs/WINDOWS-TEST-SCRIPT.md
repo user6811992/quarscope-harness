@@ -1,7 +1,7 @@
 ﻿# QuarScope Harness — Windows Acceptance Test Script
 
-Target: **v1.1.0-beta.31**
-Installer: `QuarScope-Harness-1.1.0-beta.31-Setup.exe`
+Target: **v1.1.0-beta.32**
+Installer: `QuarScope-Harness-1.1.0-beta.32-Setup.exe`
 SHA-256: `FF7BE4B14F37B6EF3516776783D9455E23C37ED2C147D2B743B8DF7B8E63391B`
 
 The matching `.sha256` sidecar published with the same GitHub release is the
@@ -41,13 +41,13 @@ Stop the normally installed app before starting test servers so port 3000 is fre
 - [ ] **1.2** Install with the default per-user folder `%LOCALAPPDATA%\QuarScopeHarness`; leave **Launch** checked.
 - [ ] **1.3** No PowerShell console flashes; onboarding opens in the browser.
 - [ ] **1.4** SmartScreen may warn (unsigned installer). **More info → Run anyway** is expected; mark SKIP if no prompt appears.
-- [ ] **1.5** The top bar shows `v1.1.0-beta.31`.
+- [ ] **1.5** The top bar shows `v1.1.0-beta.32`.
 - [ ] **1.6** Open **About**: version, Node version, MIT, GitHub, Buy Me a Coffee are present. The coffee link opens `buymeacoffee.com/quarscope`.
 - [ ] **1.7** Installed CLI parses and runs:
   ```powershell
   & "$env:LOCALAPPDATA\QuarScopeHarness\quarscope-harness.cmd" --version
   ```
-  Expect `1.1.0-beta.31`, not `was unexpected at this time`.
+  Expect `1.1.0-beta.32`, not `was unexpected at this time`.
 - [ ] **1.8** On that first CLI launch, optional dependencies install:
   ```powershell
   Test-Path "$env:LOCALAPPDATA\QuarScopeHarness\.deps-ok"
@@ -313,7 +313,7 @@ npm run check:version
 Copy this into the issue/report:
 
 ```text
-Build: 1.1.0-beta.31
+Build: 1.1.0-beta.32
 Installer SHA-256: FF7BE4B14F37B6EF3516776783D9455E23C37ED2C147D2B743B8DF7B8E63391B
 Machine: Windows 11 <build>, Node <version>, backend <name>
 Hardware: Intel Arc A770 <VRAM>, Ryzen 7 5800XT, <RAM> GB DDR4

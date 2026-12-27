@@ -4,12 +4,12 @@
 [Setup]
 AppId={{8F3D1B2A-6C4E-4B9A-9D21-AE615A010001}}
 AppName=QuarScope Harness
-AppVersion=1.1.0-beta.31
+AppVersion=1.1.0-beta.32
 AppPublisher=QuarScope
 AppPublisherURL=https://quarscope.com/
 VersionInfoVersion=1.1.0.30
 VersionInfoProductVersion=1.1.0.30
-VersionInfoTextVersion=1.1.0-beta.31
+VersionInfoTextVersion=1.1.0-beta.32
 VersionInfoProductName=QuarScope Harness
 VersionInfoDescription=QuarScope Harness Setup
 VersionInfoCompany=QuarScope
@@ -20,7 +20,7 @@ PrivilegesRequired=lowest
 UsePreviousAppDir=no
 DisableDirPage=yes
 OutputDir=..\..\dist
-OutputBaseFilename=QuarScope-Harness-1.1.0-beta.31-Setup
+OutputBaseFilename=QuarScope-Harness-1.1.0-beta.32-Setup
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible

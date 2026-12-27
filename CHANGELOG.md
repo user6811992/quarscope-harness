@@ -2,6 +2,26 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.32] - 2026-12-27
+
+### Fixed (verified #158 backlog hardening)
+- **#89/#137** Bounded caller-supplied regexes via `src/safe_regex.js` (rejects nested quantifiers, caps pattern/input length) in `network_checks.compare` and `policy.matchCondition`.
+- **#142** `context_files.load` rejects hardlinked (`nlink > 1`) and oversized AGENTS.md/CLAUDE.md briefings.
+- **#94** `mcp_policy.loadPolicy` fails closed on malformed or wrong-shape policy files instead of becoming allow-all.
+- **#100** `core/capabilities.filterTools` treats an explicit empty `allowedTools` as deny-all.
+- **#75/#116** `core/config` parses `QUARSCOPE_OFFLINE=1/yes/true` consistently with `'true'`.
+- **#109** `office_preview.unzipEntry` bounds-checks ZIP local headers and offsets.
+- **#101** `re_exports.sigmaDrafts` escapes backslashes/quotes in YAML titles (Windows case paths).
+- **#77** `mcp_security.scanTool` scans `inputSchema` parameter descriptions for tool poisoning.
+- **#78** `mcp_server` path guard covers `model_registry_*` and `model_bridge_status`.
+- **#67/#87** `ADMIN_PREFIXES` includes `/api/models/canary` and `/api/re/`.
+
+### Tests
+- 11 new regression tests in `tests/beta32_hardening.test.js`; full suite 859 tests, 845 pass, 0 fail, 14 skipped; Windows CI and packed npm tarball verified.
+
+### Build
+- Harness version bumped to `1.1.0-beta.32`; QuarScope RE remains `0.1.0-beta.1`.
+
 ## [1.1.0-beta.31] - 2026-12-27
 
 ### Fixed
