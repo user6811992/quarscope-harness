@@ -54,47 +54,66 @@ function loadTemplates(dir) {
   return out;
 }
 
+const ssrfGuardMod = require('./ssrf_guard');
+const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_REGEX_LEN = 512;
+const MAX_REDIRECTS = 5;
+
 function isPrivateIp(hostname) {
-  const parts = String(hostname).split('.').map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  return parts[0] === 10 || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 192 && parts[1] === 168);
+  return ssrfGuardMod.isPrivateIp(hostname);
+}
+
+function ssrfGuardSync(url) {
+  let u;
+  try { u = new URL(String(url)); } catch (e) { throw new Error('invalid url'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('blocked scheme: ' + u.protocol);
+  if (u.username || u.password) throw new Error('credentials in URLs are not allowed');
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || ssrfGuardMod.isPrivateIp(host)) {
+    throw new Error('fetching private/loopback addresses is not allowed');
+  }
+  return u;
 }
 
 function ssrfGuard(url, opts) {
-  // Block non-http(s) schemes
-  try {
-    const parsed = new URL(url);
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      throw new Error('Blocked scheme: ' + parsed.protocol);
+  // Synchronous scheme + literal check; DNS/pinned connection is done by
+  // requestPublic() below so no unawaited async validation leaks.
+  ssrfGuardSync(url);
+  return url;
+}
+
+// Re-validate every redirect hop with the shared pinned-address public fetch.
+async function publicFetch(initialUrl, opts) {
+  const cap = (opts && opts.maxResponseBytes) || DEFAULT_MAX_RESPONSE_BYTES;
+  const timeoutMs = (opts && opts.timeoutMs) || 10000;
+  let url = initialUrl;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    ssrfGuardSync(url);
+    const r = await ssrfGuardMod.requestPublic(url, { maxBytes: cap, timeoutMs, method: 'GET' });
+    if (r.status >= 300 && r.status < 400 && r.headers.location) {
+      if (hop === MAX_REDIRECTS) throw new Error('too many redirects');
+      url = new URL(r.headers.location, url).href;
+      continue;
     }
-    // Block localhost/private IP access
-    const hostname = parsed.hostname.toLowerCase();
-    if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
-      throw new Error('Blocked loopback access');
-    }
-    // Check for private IP ranges (simplified)
-    if (isPrivateIp(hostname)) {
-      throw new Error('Blocked private IP access');
-    }
-    // Cap response size
-    if (opts && opts.maxResponseBytes) {
-      parsed.maxResponseBytes = opts.maxResponseBytes;
-    }
-    return url;
-  } catch (e) {
-    throw new Error('SSRF guard: ' + (e.message || e));
+    return r;
   }
+  throw new Error('too many redirects');
 }
 
 function substitute(s, vars) {
   return String(s || '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
 }
 
+function compileRegex(r) {
+  if (String(r || '').length > MAX_REGEX_LEN) return null;
+  try { return new RegExp(r); } catch (e) { return null; } // bounded regex only
+}
+
 function matchOne(matcher, res, body) {
   const target = matcher.part === 'header' ? JSON.stringify(res.headers || {}) : body;
   let hit = false;
   if (matcher.type === 'status') hit = matcher.status.map(Number).includes(Number(res.status));
-  else if (matcher.type === 'regex') hit = matcher.regex.some((r) => { try { return new RegExp(r).test(target); } catch (e) { return false; } });
+  else if (matcher.type === 'regex') hit = matcher.regex.some((r) => { const re = compileRegex(r); return re ? re.test(target) : false; });
   else hit = matcher.words.some((w) => target.includes(substitute(w, {})));
   return matcher.negative ? !hit : hit;
 }
@@ -114,35 +133,29 @@ async function runTemplate(tpl, baseUrl, opts) {
       }
       let res;
       try {
-        res = await fetch(target, {
-          method: req.method,
-          headers: req.headers,
-          body: req.method === 'GET' ? undefined : (req.body || undefined),
-          signal: AbortSignal.timeout(opts.timeoutMs || 10000),
-          redirect: 'follow',
-        });
+        res = await publicFetch(target, opts);
       } catch (e) {
-        results.push({ templateId: tpl.id, target, error: String((e && e.message) || e), matched: false });
+        results.push({ templateId: tpl.id, target, error: 'SSRF guard: ' + String((e && e.message) || e), matched: false });
         continue;
       }
-      let body = '';
-      try { body = await res.text(); } catch (e) { body = ''; }
-      // Cap response body size to prevent DoS
-      if (opts && opts.maxResponseBytes && body.length > opts.maxResponseBytes) {
-        body = body.slice(0, opts.maxResponseBytes);
-      }
-      const matcherHits = req.matchers.map((m) => matchOne(m, { status: res.status, headers: Object.fromEntries(res.headers.entries()) }, body));
+      const body = res.text || '';
+      const matcherHits = req.matchers.map((m) => matchOne(m, { status: res.status, headers: res.headers || {} }, body));
       const matched = req.matchersCondition === 'and'
         ? matcherHits.length > 0 && matcherHits.every(Boolean)
         : matcherHits.some(Boolean);
       const extracted = [];
       for (const ex of req.extractors) {
         for (const r of ex.regex) {
+          const base = compileRegex(r);
+          if (!base) continue;
           try {
-            const re = new RegExp(r, 'g');
+            const re = new RegExp(base.source, base.flags.includes('g') ? base.flags : base.flags + 'g');
             let m;
             let guard = 0;
-            while ((m = re.exec(body)) !== null && guard++ < 50) extracted.push(m[ex.group] || m[0]);
+            while ((m = re.exec(body)) !== null && guard++ < 50) {
+              extracted.push(m[ex.group] || m[0]);
+              if (m[0].length === 0) re.lastIndex++;
+            }
           } catch (e) {}
         }
       }

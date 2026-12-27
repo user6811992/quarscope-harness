@@ -9,7 +9,7 @@ Windows is the primary target; the core runs on any OS with Node.js.
 
 - Node.js 22.13+
 - MIT license
-- Status: v1.1.0-beta.30
+- Status: v1.1.0-beta.31
 
 > **Public beta:** this harness runs model-generated commands. Keep approvals on
 > and use a sandbox or VM for untrusted projects. Report vulnerabilities per
@@ -299,9 +299,11 @@ docker compose up --build
 # UI: http://127.0.0.1:3000
 ```
 
-The compose file maps the UI to host loopback only. Set `QUARSCOPE_TOKEN` if you
-change that. See [docs/UNIVERSAL_BACKEND.md](docs/UNIVERSAL_BACKEND.md) for
-backend options.
+The compose file maps the UI to host loopback only and sets
+`QUARSCOPE_ALLOW_INSECURE_BIND=1` so the default quickstart starts without a
+token. If you publish the port on a non-loopback address, set `QUARSCOPE_TOKEN`
+and remove `QUARSCOPE_ALLOW_INSECURE_BIND`. See
+[docs/UNIVERSAL_BACKEND.md](docs/UNIVERSAL_BACKEND.md) for backend options.
 
 `npm run eval` scores the local model against `evals/harness.json` using
 `README.md` as context. `npm run eval:tools` checks tool-call shapes.

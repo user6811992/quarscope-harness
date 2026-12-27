@@ -90,7 +90,7 @@ function importToKb(parsed, opts) {
   }
   if (entries.length > 0) {
     const result = kb.addIndicators(entries);
-    added.push(...result.ids || []);
+    added.push(...(result.ids || []));
   }
   return { added: added.length, source, ids: added.slice(0, 200) };
 }

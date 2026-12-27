@@ -13,6 +13,9 @@ services:
       - BACKEND_TYPE=llamacpp
       - BACKEND_URL=${QUARSCOPE_BACKEND_URL:-http://host.docker.internal:8080}
       - QUARSCOPE_TOKEN=${QUARSCOPE_TOKEN:-}
+      # Safe because the port is published on host loopback only (127.0.0.1).
+      # If you change the published address, set QUARSCOPE_TOKEN and remove this.
+      - QUARSCOPE_ALLOW_INSECURE_BIND=1
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

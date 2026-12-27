@@ -49,11 +49,22 @@ function analyzeFile(file, root, opts) {
   });
   const relPath = path.relative(root, file);
   const imports = [];
-  const importRe = /\b(?:require\s*\(|import\s+(?:[^'"]+\s+from\s+)?|import\s*\()\s*['"]([^'"]+)['"]/g;
-  let im;
-  while ((im = importRe.exec(text)) !== null && imports.length < 100) {
-    const to = resolveImport(file, im[1], root);
-    if (to && to !== relPath.split(path.sep).join('/') && !imports.includes(to)) imports.push(to);
+  // Bounded, linear-time patterns: no [^'"]+ scanning to the end of the file
+  // for every `import` token (which caused quadratic backtracking / event-loop stalls).
+  const importRes = [
+    /\brequire\s*\(\s*['"]([^'"\n]{1,512})['"]/g,
+    /\bimport\s*\(\s*['"]([^'"\n]{1,512})['"]/g,
+    /\bimport\s+['"]([^'"\n]{1,512})['"]/g,
+    /\bimport\s+[^;'"\n]{0,200}?\s+from\s+['"]([^'"\n]{1,512})['"]/g,
+  ];
+  const relSelf = relPath.split(path.sep).join('/');
+  for (const importRe of importRes) {
+    let im;
+    while ((im = importRe.exec(text)) !== null && imports.length < 100) {
+      const to = resolveImport(file, im[1], root);
+      if (to && to !== relSelf && !imports.includes(to)) imports.push(to);
+    }
+    if (imports.length >= 100) break;
   }
   const edges = imports.map((to) => ({ from: relPath.split(path.sep).join('/'), to }));
   return { path: relPath, calls: calls.slice(0, 100), dataFlow: dataFlow.slice(0, 100), control: control.slice(0, 100), hierarchy, imports, edges };

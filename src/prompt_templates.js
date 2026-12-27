@@ -22,9 +22,9 @@ function render(name, vars) {
   return t.replace(/\{\{(\w+)\}\}/g, (_, k) => (vars && vars[k]) || '');
 }
 function save(name, text) {
-  // Sanitize name to prevent path traversal outside prompt-templates directory
-  const safeName = String(name).replace(/[^a-z0-9]/gi, '').toLowerCase();
-  if (!safeName) throw Object.assign(new Error('template name required'), { status: 400 });
+  // Validate name against the allowlist instead of stripping characters, so
+  // builtin keys like code_review and hyphenated names round-trip intact.
+  const safeName = require('./id_validate').assertSafeId(name, dir(), '.txt', 'invalid template name');
   fs.mkdirSync(dir(), { recursive: true });
   fs.writeFileSync(path.join(dir(), safeName + '.txt'), text);
   return safeName;

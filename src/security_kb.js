@@ -46,24 +46,25 @@ function loadIndicators() {
 function saveIndicators(list) {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(storePath(), JSON.stringify(list, null, 2)); return true; } catch (e) { return false; }
 }
-// Batch add indicators - adds multiple entries at once and persists periodically
+// Batch add indicators - deduplicates against the persisted store and returns
+// the IDs of newly inserted entries.
 function addIndicators(entries) {
   if (!entries || !Array.isArray(entries)) return { ok: false, error: 'entries must be an array' };
+  const list = loadIndicators();
+  const known = new Set(list.map((x) => x.id));
+  const ids = [];
   let added = 0;
   for (const entry of entries) {
     const id = entry.id || ('ioc-' + (entry.kind || 'x') + '-' + String(entry.value || '').slice(0, 40));
-    pendingIndicators.push({ id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
-    pendingIndicators.length >= BATCH_SIZE && (async () => { const list = loadIndicators(); pendingIndicators.forEach((p) => { if (!list.some((x) => x.id === p.id)) list.push(p); }); saveIndicators(list); pendingIndicators = []; })();
+    if (known.has(id)) continue;
+    known.add(id);
+    list.push({ id, kind: entry.kind || 'unknown', value: String(entry.value || ''), source: entry.source || 'manual', tags: entry.tags || [], added: new Date().toISOString() });
+    ids.push(id);
     added++;
   }
-  // Flush any remaining
-  if (pendingIndicators.length > 0) {
-    const list = loadIndicators();
-    pendingIndicators.forEach((p) => { if (!list.some((x) => x.id === p.id)) list.push(p); });
-    saveIndicators(list);
-    pendingIndicators = [];
-  }
-  return { ok: true, added };
+  if (added > 0) saveIndicators(list);
+  pendingIndicators = [];
+  return { ok: true, added, ids };
 }
 function addIndicator(entry) { return addIndicators([entry]); }
 function matchIndicators(text) {

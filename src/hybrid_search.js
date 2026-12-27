@@ -21,6 +21,19 @@ const IGNORED_DIRS = new Set([
 const DEFAULT_CHUNK_LINES = 40;
 const DEFAULT_OVERLAP_LINES = 8;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
+// Hard caps on total indexing work to avoid blocking the event loop / OOM.
+const DEFAULT_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+const DEFAULT_MAX_CHUNKS = 4000;
+const DEFAULT_MAX_MEMORIES = 500;
+const DEFAULT_MAX_MEMORY_BYTES = 64 * 1024;
+
+class IndexLimitError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'IndexLimitError';
+    this.status = 413;
+  }
+}
 
 function tokenize(text) {
   const s = String(text || '')
@@ -48,14 +61,18 @@ function collectCode(roots, opts = {}) {
   const extensions = new Set(opts.extensions || DEFAULT_EXTENSIONS);
   const maxFiles = opts.maxFiles || 2000;
   const maxBytes = opts.maxBytes || DEFAULT_MAX_BYTES;
+  const maxTotalBytes = opts.maxTotalBytes || DEFAULT_MAX_TOTAL_BYTES;
+  const maxChunks = opts.maxChunks || DEFAULT_MAX_CHUNKS;
   const chunks = [];
   let files = 0;
+  let totalBytes = 0;
+  let truncated = false;
   const visit = (root, dir) => {
-    if (files >= maxFiles) return;
+    if (files >= maxFiles || truncated) return;
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
     for (const e of entries) {
-      if (files >= maxFiles) break;
+      if (files >= maxFiles || truncated) break;
       if (e.isDirectory()) {
         if (IGNORED_DIRS.has(e.name)) continue;
         visit(root, path.join(dir, e.name));
@@ -66,19 +83,23 @@ function collectCode(roots, opts = {}) {
         let st;
         try { st = fs.statSync(full); } catch (e) { continue; }
         if (!st.isFile() || st.size > maxBytes) continue;
+        if (totalBytes + st.size > maxTotalBytes || chunks.length > maxChunks) { truncated = true; break; }
         let content;
         try { content = fs.readFileSync(full, 'utf8'); } catch (e) { continue; }
         if (content.includes('\0')) continue;
         files += 1;
+        totalBytes += st.size;
         const rel = path.relative(root, full).split(path.sep).join('/');
         const base = `code:${root}::${rel}`;
-        chunks.push(...chunkText(content, {
+        const fileChunks = chunkText(content, {
           source: 'code',
           path: rel,
           root,
           chunkLines: opts.chunkLines,
           overlapLines: opts.overlapLines,
-        }).map((c) => Object.assign({}, c, { id: `${base}:${c.startLine}` })));
+        }).map((c) => Object.assign({}, c, { id: `${base}:${c.startLine}` }));
+        if (chunks.length + fileChunks.length > maxChunks) { truncated = true; break; }
+        chunks.push(...fileChunks);
       }
     }
   };
@@ -86,7 +107,7 @@ function collectCode(roots, opts = {}) {
     const abs = path.resolve(root);
     visit(abs, abs);
   }
-  return { chunks, files };
+  return { chunks, files, bytes: totalBytes, truncated };
 }
 
 function listMemoriesSafe() {
@@ -103,19 +124,28 @@ function buildIndex(opts = {}) {
   const roots = (opts.roots || [process.cwd()]).flatMap((r) => (Array.isArray(r) ? r : [r])).map(String).filter(Boolean);
   const includeMemory = opts.includeMemory !== false;
   const embedder = opts.embedder || embed;
+  const maxChunks = opts.maxChunks || DEFAULT_MAX_CHUNKS;
+  const maxMemories = opts.maxMemories || DEFAULT_MAX_MEMORIES;
+  const maxMemoryBytes = opts.maxMemoryBytes || DEFAULT_MAX_MEMORY_BYTES;
   const code = collectCode(roots, {
     maxFiles: opts.maxFiles,
     maxBytes: opts.maxBytes,
+    maxTotalBytes: opts.maxTotalBytes,
+    maxChunks,
     chunkLines: opts.chunkLines,
     overlapLines: opts.overlapLines,
   });
   const chunks = code.chunks.map((c) => Object.assign({}, c, { embedding: embedder(c.text) }));
   let memoryCount = 0;
+  let truncated = code.truncated;
   if (includeMemory) {
     const rows = opts.memories === undefined ? listMemoriesSafe() : opts.memories;
-    for (const m of rows || []) {
-      const text = String((m && m.text) || '');
+    if ((rows || []).length > maxMemories) truncated = true;
+    for (const m of (rows || []).slice(0, maxMemories)) {
+      let text = String((m && m.text) || '');
       if (!text.trim()) continue;
+      if (text.length > maxMemoryBytes) { text = text.slice(0, maxMemoryBytes); truncated = true; }
+      if (chunks.length >= maxChunks) { truncated = true; break; }
       const id = `memory:${m.id || memoryCount + 1}`;
       chunks.push({
         id,
@@ -135,8 +165,10 @@ function buildIndex(opts = {}) {
     meta: {
       roots,
       files: code.files,
+      bytes: code.bytes,
       memories: memoryCount,
       chunks: chunks.length,
+      truncated,
       builtAt: new Date().toISOString(),
     },
   };
@@ -236,7 +268,9 @@ function searchIndex(index, query, opts = {}) {
 }
 
 function hybridSearch(opts = {}) {
-  const query = String(opts.query || '').trim();
+  const query = String(opts.query || opts.q || '').trim();
+  // Never build an index for an empty query: avoids unbounded synchronous work.
+  if (!query) return { query: '', results: [], counts: { chunks: 0, code: 0, memory: 0, files: 0, memories: 0 }, meta: { roots: (opts.roots || [process.cwd()]).flatMap((r) => (Array.isArray(r) ? r : [r])).map(String).filter(Boolean), files: 0, bytes: 0, memories: 0, chunks: 0, truncated: false, builtAt: new Date().toISOString() } };
   const index = buildIndex(opts);
   const searched = searchIndex(index, query, opts);
   return {
@@ -254,6 +288,10 @@ function hybridSearch(opts = {}) {
 }
 
 module.exports = {
+  IndexLimitError,
+  DEFAULT_MAX_TOTAL_BYTES,
+  DEFAULT_MAX_CHUNKS,
+  DEFAULT_MAX_MEMORIES,
   tokenize,
   chunkText,
   collectCode,

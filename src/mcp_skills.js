@@ -11,11 +11,12 @@ function list() {
   return out;
 }
 function get(name) {
-  // Sanitize name to prevent path traversal outside skills directory
-  const safeName = String(name).trim().replace(/[^a-z0-9]/gi, '').toLowerCase();
-  if (!safeName) return null;
+  // Validate name against the skill ID allowlist ([a-z0-9._-]) and containment.
+  let safeName;
+  try { safeName = require('./id_validate').assertSafeId(name, path.join(DATA_DIR, 'skills'), '.md', 'invalid skill name'); }
+  catch (e) { return null; }
   const p = path.join(DATA_DIR, 'skills', safeName + '.md');
-  try { return { name, uri: 'skill://' + name, content: fs.readFileSync(p, 'utf8') }; } catch (e) { return null; }
+  try { return { name: safeName, uri: 'skill://' + safeName, content: fs.readFileSync(p, 'utf8') }; } catch (e) { return null; }
 }
 
 module.exports = { list, get };

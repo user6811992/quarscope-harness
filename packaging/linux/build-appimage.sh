@@ -14,8 +14,13 @@ mkdir -p "$OUT"
 command -v mksquashfs >/dev/null 2>&1 || { echo "install squashfs-tools"; exit 1; }
 command -v file >/dev/null 2>&1 || { echo "install file"; exit 1; }
 
+# Pin pkg to an exact version verified by its npm registry integrity hash so
+# release binaries are reproducible and no mutable range is executed.
+PKG_CLI="$(bash "$ROOT/packaging/pkg-tool.sh")"
+trap 'rm -rf "$(dirname "$(dirname "$(dirname "$PKG_CLI")")")"' EXIT
+
 echo "Building Linux binary..."
-npx --yes @yao-pkg/pkg@6 src/index.js --targets node24-linux-x64 --output "$BIN"
+node "$PKG_CLI" src/index.js --targets node24-linux-x64 --output "$BIN"
 chmod +x "$BIN"
 
 mkdir -p "$OUT/.build"
@@ -73,7 +78,7 @@ else
   TOOL_DIR="$(mktemp -d)"
   trap 'rm -rf "$TOOL_DIR"' EXIT
   TOOL="$TOOL_DIR/appimagetool-x86_64.AppImage"
-  curl -fsSL -o "$TOOL" \
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$TOOL" \
     "https://github.com/AppImage/appimagetool/releases/download/$TOOL_VERSION/appimagetool-x86_64.AppImage"
   verify_tool "$TOOL"
   chmod +x "$TOOL"

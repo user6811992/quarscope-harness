@@ -2,6 +2,17 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.31] - 2026-12-27
+
+### Fixed
+- Verified and fixed all 16 concrete open issues on `main`: #149 `model_compare.compare` (`path` undefined + wrong charter root, now forwards charter/readOnly/sandbox); #150 MCP `fetch_url` `OFFLINE` undefined; #151 `event_bus` restores `events()`, `once`, and async `emit`; #152 `native_adapters.loadApp` `dir` undefined and restored `windowsRPA`/`inProcessModel` exports; #153 allowlist ID validation preserves hyphen/underscore/dot IDs in `conversation_templates`, `mcp_skills`, `prompt_templates`, and `gems`; #154 bounded `/api/hybrid-search` indexing (total bytes/chunks/memories, no work on empty query); #155 `/api/ioc` persist now reports inserted `added`/`ids`; #156 `vuln_templates` uses the pinned/validated public-fetch guard with manual redirect revalidation, capped responses, and bounded regexes; #157 RE analyst tools ignore model-supplied `caseId`; #161 added per-case verification caps for artifacts/total bytes (streamed hashing already in beta.30); #162 strict ID validation in `state.js` and `proof_of_work.js`; #171 armed idle/total timers for HF downloads; #172 percent-encodes HF URL path segments; #173 linear bounded import parsing in `code_map`; #174 Docker Compose default quickstart now starts with loopback-only insecure bind; #175 all pkg build scripts use an exact, integrity-verified `@yao-pkg/pkg@6.27.0` tool (issue #158 remains tracked for the wider stale PR #110 backlog).
+
+### Docs & licensing
+- Fixed stale PAT expiry statement in `docs/AUTH-HARDENING.md`; documented the Docker loopback bind in `README.md`; MIT `LICENSE` and `THIRD_PARTY_NOTICES.md` verified current.
+
+### Build
+- Harness version bumped to `1.1.0-beta.31`; QuarScope RE remains `0.1.0-beta.1`.
+
 ## [1.1.0-beta.30] - 2026-12-26
 
 ### Fixed

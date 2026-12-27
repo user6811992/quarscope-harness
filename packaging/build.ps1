@@ -38,9 +38,16 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Version consistency check failed"; exit 
 
 if ($Binary -or (-not $Installer)) {
   Write-Host "Building standalone binary..." -ForegroundColor Yellow
-  # pkg 5 + node22 targets are known to produce broken binaries; use pkg 6 + node24.
-  npx --yes @yao-pkg/pkg@6 src/index.js --targets node24-win-x64 --output "dist\quarscope-harness-$Version.exe"
-  if ($LASTEXITCODE -ne 0) { Write-Error "pkg build failed"; exit 1 }
+  # pkg 5 + node22 targets are known to produce broken binaries; use pinned pkg 6 + node24.
+  $pkgCli = & bash packaging/pkg-tool.sh
+  if ($LASTEXITCODE -ne 0) { Write-Error "pinned pkg tool install failed"; exit 1 }
+  $pkgToolDir = Split-Path (Split-Path (Split-Path $pkgCli))
+  try {
+    node $pkgCli src/index.js --targets node24-win-x64 --output "dist\quarscope-harness-$Version.exe"
+    if ($LASTEXITCODE -ne 0) { Write-Error "pkg build failed"; exit 1 }
+  } finally {
+    if (Test-Path $pkgToolDir) { Remove-Item -Recurse -Force $pkgToolDir }
+  }
   Write-Host "Binary: dist\quarscope-harness-$Version.exe" -ForegroundColor Green
 }
 
