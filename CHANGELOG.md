@@ -2,6 +2,23 @@
 
 All notable changes to QuarScope Harness are documented here.
 
+## [1.1.0-beta.33] - 2026-12-27
+
+### Fixed (final #158 backlog hardening)
+- **#125** `core/security.runProcess` caps stdout/stderr (`maxOutputBytes`, default 1 MB) and kills the child on overflow.
+- **#127** `orchestrator.run` no longer hardcodes `autoApprove: true`; forwards `readOnly`/`sandbox`/`charter`/`approvalHandler`.
+- **#65** both subagent handoffs in `agent/run.js` propagate `charter`/`readOnly`/`offline`/`sandbox`.
+- **#73** `rollback` snapshots record `rootDir` and `validRecord` confines restores to it, blocking tampered absolute paths.
+- **#126** `pipeline_job` preserves `stopped` status; `mcp_presets` validates project roots before argv interpolation.
+- **#106** `re_analyzers.resolveBinary` applies `safeDirs` on POSIX as well as Windows.
+- **#143** bounded long-lived session cache maps with LRU eviction (`QUARSCOPE_MAX_SESSION_CACHE`, default 200).
+
+### Tests & docs
+- 8 new regression tests in `tests/beta33_hardening.test.js`; full suite 867 tests, 853 pass, 0 fail, 14 skipped; Windows CI and packed npm tarball verified. MIT `LICENSE` and `THIRD_PARTY_NOTICES.md` reviewed; website/docs updated for beta.33.
+
+### Build
+- Harness version bumped to `1.1.0-beta.33`; QuarScope RE remains `0.1.0-beta.1`.
+
 ## [1.1.0-beta.32] - 2026-12-27
 
 ### Fixed (verified #158 backlog hardening)
